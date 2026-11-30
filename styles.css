@@ -9,6 +9,10 @@
   --success-green: #2ecc71;
   --error-red: #e74c3c;
   --shop-gold: #ffd700;
+  /* Auth mode colors */
+  --mode-login: #7289da;
+  --mode-signup: #3498db;
+  --mode-forgot: #e67e22;
 }
 
 /* ==== Base ==== */
@@ -25,11 +29,28 @@ ul { list-style: none; }
 .full-screen { width: 100%; height: 100vh; position: relative; overflow: hidden; }
 
 /* Login Screen */
-.login-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 340px; background: var(--steam-dark2); padding: 2.2rem; border-radius: 8px; box-shadow: 0 0 30px rgba(0,0,0,0.5); }
-.login-header { text-align: center; margin-bottom: 1.8rem; }
-.login-logo { width: 48px; height: 48px; margin: 0 auto 1rem; display: block; }
-.login-header h1 { font-size: 1.3rem; color: var(--steam-accent); font-weight: 500; }
-.form-group { margin-bottom: 1.2rem; }
+.login-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 360px; background: var(--steam-dark2); padding: 2.5rem; border-radius: 10px; box-shadow: 0 0 40px rgba(0,0,0,0.5); transition: box-shadow 0.3s; }
+.login-box.mode-login { border-left: 4px solid var(--mode-login); }
+.login-box.mode-signup { border-left: 4px solid var(--mode-signup); }
+.login-box.mode-forgot { border-left: 4px solid var(--mode-forgot); }
+
+.login-header { text-align: center; margin-bottom: 2rem; position: relative; }
+.login-logo { width: 48px; height: 48px; margin: 0 auto 1.5rem; display: block; }
+.login-header h1 { font-size: 1.3rem; color: var(--steam-accent); font-weight: 500; margin-bottom: 0.5rem; }
+.login-header .mode-indicator {
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 20px; height: 20px; border-radius: 50%;
+  background: var(--steam-muted);
+  transition: background 0.3s;
+}
+.login-box.mode-login .mode-indicator { background: var(--mode-login); box-shadow: 0 0 10px var(--mode-login); }
+.login-box.mode-signup .mode-indicator { background: var(--mode-signup); box-shadow: 0 0 10px var(--mode-signup); }
+.login-box.mode-forgot .mode-indicator { background: var(--mode-forgot); box-shadow: 0 0 10px var(--mode-forgot); }
+
+.form-group { margin-bottom: 1.5rem; }
 .form-group label { display: block; margin-bottom: 0.5rem; font-size: 0.87rem; color: var(--steam-muted); }
 .form-group input { width: 100%; padding: 0.65rem 1rem; background: var(--steam-dark); border: 1px solid #484d58; border-radius: 6px; color: var(--steam-text); font-size: 0.95rem; transition: border-color 0.2s; }
 .form-group input:focus { outline: none; border-color: var(--steam-accent); }
@@ -37,14 +58,37 @@ ul { list-style: none; }
 .btn-login:hover { background: #6c80c0; transform: translateY(-2px); }
 .btn-login:active { transform: translateY(0); }
 .login-links { margin-top: 1.5rem; text-align: center; }
-.login-links a { font-size: 0.82rem; color: var(--steam-muted); margin: 0 0.6rem; transition: color 0.2s; }
+.login-links a { font-size: 0.82rem; color: var(--steam-muted); margin: 0 0.4rem; transition: color 0.2s; position: relative; }
+.login-links a::after { content: ""; position: absolute; bottom: 0; left: 0; width: 0; height: 1px; background: currentColor; transition: width 0.3s; }
 .login-links a:hover { color: var(--steam-text); }
-#auth-error { margin-top: 1rem; color: #e74c3c; font-size: 0.8rem; display: none; }
+.login-links a:hover::after { width: 100%; }
+#auth-error { margin-top: 1rem; color: var(--error-red); font-size: 0.8rem; display: none; }
 
-/* Loading Screen */
-.loading-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--steam-dark2); padding: 2.5rem; border-radius: 8px; text-align: center; width: 220px; box-shadow: 0 0 20px rgba(0,0,0,0.3); }
+/* Mode-specific text colors */
+.mode-login .login-header h1 { color: var(--mode-login); }
+.mode-signup .login-header h1 { color: var(--mode-signup); }
+.mode-forgot .login-header h1 { color: var(--mode-forgot); }
+
+/* ==========================
+   AUTH FORMS DISTINCTION
+========================== */
+.auth-form { animation: fadeIn 0.3s ease; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+/* Signup form specific */
+.signup-form .form-group label { color: var(--steam-text); }
+.signup-form .form-group input { background: #2c3e50; }
+
+/* Forgot form specific */
+.forgot-form .form-group label { color: var(--steam-muted); }
+.forgot-form .form-group input { background: #34495e; }
+
+/* ==========================
+   Loading Screen
+========================== */
+.loading-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--steam-dark2); padding: 2.5rem; border-radius: 10px; text-align: center; width: 240px; box-shadow: 0 0 20px rgba(0,0,0,0.3); }
 .account-info { margin-bottom: 1.8rem; }
-.account-avatar { width: 68px; height: 68px; border-radius: 50%; background: #fff; margin: 0 auto 1rem; display; }
+.account-avatar { width: 68px; height: 68px; border-radius: 50%; background: #fff; margin: 0 auto 1rem; display: block; }
 .account-name { display: block; font-size: 1.1rem; color: var(--steam-accent); margin-bottom: 1rem; }
 .loading-text { font-size: 0.95rem; color: var(--steam-muted); margin-bottom: 1.2rem; }
 .loading-bar { width: 100%; height: 6px; background: #484d58; border-radius: 3px; overflow: hidden; margin-top: 1rem; }
