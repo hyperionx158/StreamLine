@@ -13,22 +13,7 @@
 </head>
 <body>
 
-  <!-- ==========================
-     FIREBASE INIT
-  ========================== -->
-  <script>
-    const firebaseConfig = {
-      apiKey: "YOUR_API_KEY",
-      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-      projectId: "YOUR_PROJECT_ID",
-      storageBucket: "YOUR_PROJECT_ID.appspot.com",
-      messagingSenderId: "YOUR_SENDER_ID",
-      appId: "YOUR_APP_ID"
-    };
-    firebase.initializeApp(firebaseConfig);
-    const auth = firebase.auth();
-    const db = firebase.firestore();
-  </script>
+  <!-- Firebase is initialised once, in script.js. -->
 
   <!-- ==========================
      LOGIN SCREEN
@@ -38,6 +23,7 @@
       <div class="login-header">
         <img src="https://static.steamstatic.com/public/images/msg_steam.png" alt="GameSite Logo" class="login-logo">
         <h1>GameSite</h1>
+        <div class="mode-indicator"></div>
       </div>
       
       <!-- Login Form -->
@@ -59,7 +45,7 @@
       </div>
       
       <!-- Signup Form (initially hidden) -->
-      <form id="signup-form" style="display:none; margin-top:1.5rem;">
+      <form id="signup-form" class="auth-form signup-form" style="display:none; margin-top:1.5rem;">
         <h3 style="text-align:center; margin-bottom:1rem; color:var(--steam-accent);">Create Account</h3>
         <div class="form-group">
           <label for="signup-username">Username</label>
@@ -80,7 +66,7 @@
       </form>
       
       <!-- Forgot Password Form (initially hidden) -->
-      <form id="forgot-password-form" style="display:none; margin-top:1.5rem;">
+      <form id="forgot-password-form" class="auth-form forgot-form" style="display:none; margin-top:1.5rem;">
         <h3 style="text-align:center; margin-bottom:1rem; color:var(--steam-accent);">Forgot Password</h3>
         <p style="text-align:center; margin-bottom:1rem; color:var(--steam-muted);">Enter your username or email below and we'll send you a password reset link.</p>
         <div class="form-group">
@@ -182,11 +168,7 @@
         <!-- Library Section -->
         <section id="library-section" class="game-grid" style="display:none;">
           <h2>LIBRARY</h2>
-          <div class="grid-cards">
-            <div style="text-align:center;color:#6e7681;padding:2rem;">
-              Your library will appear here<br>after adding games
-            </div>
-          </div>
+          <div class="grid-cards" id="library-grid">
         </section>
 
         <!-- Community/Chat Section -->
@@ -254,7 +236,7 @@
         <!-- Shop Modal -->
         <div id="shop-modal" class="modal" style="display:none;">
           <div class="modal-content">
-            <span class="modal-close">&x;</span>
+            <span class="modal-close">&times;</span>
             <h3>Cosmetic Shop</h3>
             <div id="shop-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem;margin-top:1rem;"></div>
             <div id="purchase-result" style="margin-top:1rem;font-size:0.8rem;"></div>
@@ -262,6 +244,9 @@
         </div>
       </main>
     </div>
+
+    <!-- Playtime / reward indicator -->
+    <div id="playtime-display"></div>
 
   </section>
 

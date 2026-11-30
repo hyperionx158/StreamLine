@@ -56,11 +56,25 @@ service cloud.firestore {
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
-    
+
+    // Username -> email map so people can log in with a username.
+    // NOTE: this makes the email address behind a username publicly readable.
+    // If you'd rather not expose emails, delete this block and log in with email.
+    match /usernames/{username} {
+      allow read: if true;
+      allow create: if request.auth != null;
+    }
+
     // Anyone can read chat messages
     match /chat/{messageId} {
       allow read: if true;
       allow create: if request.auth != null;
+    }
+
+    // Password reset requests (written when someone uses "Forgot password?")
+    match /passwordResetRequests/{requestId} {
+      allow create: if true;
+      allow read: if request.auth != null;
     }
   }
 }

@@ -1,6 +1,8 @@
-// ==========================================
-// FIREBASE CONFIGURATION (REAL - from user)
-// ==========================================
+// ============================================================
+// StreamLine / GameSite — application script
+// ============================================================
+
+// ---------- Firebase configuration ----------
 const firebaseConfig = {
   apiKey: "AIzaSyAM6Pq6AC428sR5S73OE3M08g3iLhMb2K0",
   authDomain: "gamesite-hyperion158.firebaseapp.com",
@@ -11,503 +13,1115 @@ const firebaseConfig = {
   measurementId: "G-XJB3X39V3E"
 };
 
-// Initialize Firebase with error handling
-let app;
-let auth;
-let db;
+// ---------- Firebase init (fails soft -> demo mode) ----------
+let auth = null;
+let db = null;
 let isFirebaseReady = false;
-let initError = null;
 
 try {
-  app = firebase.initializeApp(firebaseConfig);
+  if (typeof firebase === "undefined") throw new Error("Firebase SDK did not load");
+  if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
   auth = firebase.auth();
   db = firebase.firestore();
-  
-  // Check if config has real values (not placeholders)
-  const hasRealConfig = firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("YOUR_");
-  
-  if (hasRealConfig) {
-    console.log("✅ Real Firebase config detected - Firebase Auth enabled");
-    isFirebaseReady = true;
-    
-    // Set up auth state listener
-    auth.onAuthStateChanged((user) => {
-      if (user) {
-        console.log("User logged in:", user.uid);
-        // Auto-hide login screen and show main app
-        loginScreen.style.display = "none";
-        loadingScreen.style.display = "block";
-        setTimeout(() => {
-          loadingScreen.style.display = "none";
-          mainApp.style.display = "block";
-          initUserInterface();
-          renderFriends();
-          renderGames(sampleGames);
-        }, 1500);
-      } else {
-        // User is logged out
-        showLoginForm();
-      }
-    });
-  } else {
-    console.warn("⚠️ Firebase config has placeholder values - using mock authentication");
-    isFirebaseReady = false;
-  }
-} catch (e) {
-  console.error("❌ Firebase initialization error:", e);
-  initError = e.message;
+  isFirebaseReady = !!firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("YOUR_");
+} catch (err) {
+  console.warn("Firebase unavailable — running in local demo mode:", err);
   isFirebaseReady = false;
 }
 
-// ==========================================
-// MOCK USER DATA (fallback when Firebase not available)
-// ==========================================
-const mockUsers = {
-  users: new Map(),
-  nextId: 1
+const usersCollection = isFirebaseReady ? db.collection("users") : null;
+const usernamesCollection = isFirebaseReady ? db.collection("usernames") : null;
+const resetRequestsCollection = isFirebaseReady ? db.collection("passwordResetRequests") : null;
+const chatCollection = isFirebaseReady ? db.collection("chat") : null;
+
+// ---------- DOM shortcuts ----------
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+// Screens
+const loginScreen = $("#login-screen");
+const loadingScreen = $("#loading-screen");
+const mainApp = $("#main-app");
+const loginBox = $(".login-box");
+
+// Auth forms
+const loginForm = $("#login-form");
+const signupForm = $("#signup-form");
+const forgotForm = $("#forgot-password-form");
+const authError = $("#auth-error");
+
+// Main app chrome
+const navItems = $$(".nav-item");
+const accountAvatar = $("#account-avatar");
+const accountName = $("#account-name");
+const topAvatar = $("#top-avatar");
+const topName = $("#top-name");
+const playtimeDisplay = $("#playtime-display");
+
+const DEFAULT_AVATAR = "https://static.steamstatic.com/public/images/msg_steam.png";
+
+// ---------- Constants ----------
+const REWARD_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
+const REWARD_AMOUNT = 20;
+const STARTING_COINS = 150;
+
+const SHOP_ITEMS = [
+  {
+    id: "gif_banner",
+    name: "Custom GIF Banner",
+    description: "Animated profile banner",
+    price: 1200,
+    image: "https://picsum.photos/seed/banner/160/160"
+  },
+  {
+    id: "profile_deco",
+    name: "Profile Deco",
+    description: "Decorate your profile",
+    price: 600,
+    image: "https://picsum.photos/seed/deco/160/160"
+  }
+];
+
+const ACHIEVEMENTS = [
+  { id: "first_login", name: "Welcome Aboard", desc: "Create or log into your account" },
+  { id: "first_play", name: "Getting Started", desc: "Start playing a game" },
+  { id: "ten_minutes", name: "Dedicated", desc: "Play for 10 minutes" },
+  { id: "one_hour", name: "Marathoner", desc: "Play for 1 hour" },
+  { id: "first_purchase", name: "Fashionista", desc: "Buy a cosmetic item" },
+  { id: "first_message", name: "Say Hello", desc: "Send your first chat message" }
+];
+
+const GAMES = [
+  { id: "neon-drift", title: "Neon Drift", image: "https://picsum.photos/seed/neondrift/400/225" },
+  { id: "castle-siege", title: "Castle Siege", image: "https://picsum.photos/seed/castle/400/225" },
+  { id: "pixel-quest", title: "Pixel Quest", image: "https://picsum.photos/seed/pixelquest/400/225" },
+  { id: "star-harbor", title: "Star Harbor", image: "https://picsum.photos/seed/starharbor/400/225" },
+  { id: "deep-signal", title: "Deep Signal", image: "https://picsum.photos/seed/deepsignal/400/225" },
+  { id: "tiny-kingdoms", title: "Tiny Kingdoms", image: "https://picsum.photos/seed/tinykingdoms/400/225" }
+];
+
+// ---------- Runtime state ----------
+let suppressAuthListener = false;
+
+const state = {
+  user: null,          // { uid, displayName, photoURL }
+  data: null,          // { coins, purchasedCosmetics, achievements, playTime, playSeconds }
+  chatUnsubscribe: null,
+  demoTimer: null,
+  playingGame: null,
+  sessionPlayMs: 0,
+  sessionCoins: 0
 };
 
-function createMockUser(username, password) {
-  const id = `mock_${mockUsers.nextId++}`;
-  mockUsers.users.set(id, { username, password });
-  console.log("Created mock user:", id);
-  return { id, username };
+// ============================================================
+// Small helpers
+// ============================================================
+function formatDuration(ms) {
+  const total = Math.floor(ms / 1000);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-// ==========================================
-// DOM ELEMENTS - AUTH SCREEN
-// ==========================================
-const loginScreen = document.getElementById("login-screen");
-const loadingScreen = document.getElementById("loading-screen");
-const mainApp = document.getElementById("main-app");
-
-const loginForm = document.getElementById("login-form");
-const signupForm = document.getElementById("signup-form");
-const forgotPasswordForm = document.getElementById("forgot-password-form");
-
-const authError = document.getElementById("auth-error");
-
-// signup link - show signup form\nconst signupLink = document.querySelector(".signup-link");\nif (signupLink) {\n  signupLink.addEventListener("click", (e) => {\n    e.preventDefault();\n    showSignupForm();\n  })\n
-
-// Form elements - Login
-const loginUsername = document.getElementById("login-username");
-const loginPassword = document.getElementById("login-password");
-
-// Form elements - Signup
-const signupUsername = document.getElementById("signup-username");
-const signupEmail = document.getElementById("signup-email");
-const signupPassword = document.getElementById("signup-password");
-
-// Form elements - Forgot Password
-const forgotIdentifier = document.getElementById("forgot-identifier");
-
-// ==========================================
-// DOM ELEMENTS - MAIN APP
-// ==========================================
-const accountAvatar = document.getElementById("account-avatar");
-const accountName = document.getElementById("account-name");
-const topAvatar = document.getElementById("top-avatar");
-const topName = document.getElementById("top-name");
-
-// Nav links
-const navItems = document.querySelectorAll(".nav-item");
-const sectionMap = {
-  store: document.getElementById("store-section"),
-  library: document.getElementById("library-section"),
-  community: document.getElementById("chat-section"),
-  profile: document.getElementById("profile-section")
-};
-
-// Game grid
-const gameGrid = document.getElementById("game-grid");
-
-// Chat elements
-const chatSection = document.getElementById("chat-section");
-const chatClose = chatSection ? chatSection.querySelector(".chat-close") : null;
-const chatMessages = document.getElementById("chat-messages");
-const chatInput = document.getElementById("chat-input");
-const chatSend = chatSection ? chatSection.querySelector(".chat-send") : null;
-
-// Friends list
-const friendsList = document.getElementById("friends-list");
-
-// Profile elements
-const profileSection = document.getElementById("profile-section");
-const profileAvatar = document.getElementById("profile-avatar");
-const profileName = document.getElementById("profile-name");
-const profileCoins = document.getElementById("profile-coins");
-const profileTabs = document.querySelectorAll(".profile-tabs button");
-const profileContent = document.getElementById("profile-content");
-
-// Achievements modal
-const achievementsModal = document.getElementById("achievements-modal");
-const achievementsList = document.getElementById("achievements-list");
-const modalClose = achievementsModal ? achievementsModal.querySelector(".modal-close") : null;
-
-// Shop modal
-const shopModal = document.getElementById("shop-modal");
-const shopList = document.getElementById("shop-list");
-const purchaseResult = document.getElementById("purchase-result");
-const shopModalClose = shopModal ? shopModal.querySelector(".modal-close") : null;
-
-// Playtime display
-const playtimeDisplay = document.getElementById("playtime-display");
-
-// ==========================================
-// FIRESTORE COLLECTIONS
-// ==========================================
-const usersCollection = db.collection("users");
-const passwordResetRequestsCollection = db.collection("passwordResetRequests");
-const chatCollection = db.collection("chat");
-
-// ==========================================
-// AUTH STATE OBSERVER
-// ==========================================
-setTimeout(() => {
-  // Check auth state
-  if (isFirebaseReady && auth) {
-    auth.onAuthStateChanged((user) => {
-      if (user) {
-        loginScreen.style.display = "none";
-        loadingScreen.style.display = "block";
-        setTimeout(() => {
-          loadingScreen.style.display = "none";
-          mainApp.style.display = "block";
-          initUserInterface();
-          renderFriends();
-          renderGames(sampleGames);
-        }, 1500);
-      } else {
-        showLoginForm();
-      }
-    });
-  } else {
-    showLoginForm();
-  }
-}, 100);
-
-// ==========================================
-// USER DATA HELPERS
-// ==========================================
-function getMockUser() {
-  if (mockUsers.users.has("mock_current")) {
-    return { uid: "mock_current", displayName: mockUsers.users.get("mock_current").username };
-  }
-  const firstKey = mockUsers.users.keys().next().value;
-  return firstKey ? { uid: firstKey, displayName: mockUsers.users.get(firstKey).username } : null;
-}
-
-// ==========================================
-// USER INTERFACE INITIALIZATION
-// ==========================================
-function initUserInterface() {
-  const userData = getUserData();
-  profileAvatar.src = userData.photoURL || "https://static.steamstatic.com/public/images/msg_steam.png";
-  profileName.textContent = userData.displayName || "YourName";
-  profileCoins.textContent = `Coins: ${userData.coins || 0}`;
-  updateNavState();
-  renderProfileContent(userData);
-  loadShopItems();
-  renderAchievements(userData.achievements || []);
-}
-
-// ==========================================
-// GET USER DATA FROM FIRESTORE OR MOCK/LOCALSTORAGE
-// ==========================================
-function getUserData() {
-  if (isFirebaseReady) {
-    const uid = auth.currentUser?.uid;
-    if (uid) {
-      return usersCollection.doc(uid).get()
-        .then(doc => doc.exists ? doc.data() : null)
-        .catch(() => null);
-    }
-  }
-  const lsData = JSON.parse(localStorage.getItem("userData") || "{}");
-  return {
-    displayName: lsData.displayName,
-    coins: lsData.coins || 150,
-    purchasedCosmetics: lsData.purchasedCosmetics || [],
-    achievements: lsData.achievements || [],
-    playTime: lsData.playTime || 0,
-    photoURL: lsData.photoURL || "https://static.steamstatic.com/public/images/msg_steam.png"
-  };
-}
-
-// ==========================================
-// UPDATE NAVIGATION STATE
-// ==========================================
-function updateNavState() {}
-
-// ==========================================
-// AUTH - LOGIN
-// ==========================================
-loginForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const identifier = loginUsername.value.trim();
-  const password = loginPassword.value.trim();
-
-  if (!identifier || !password) {
-    showAuthError("Please enter both username/email and password");
-    return;
-  }
-
-  try {
-    if (isFirebaseReady && auth) {
-      await auth.signInWithEmailAndPassword(identifier, password);
-      localStorage.setItem("currentUserEmail", identifier);
-      showLoginForm();
-    } else {
-      // Mock login
-      let userFound = false;
-      mockUsers.users.forEach(user => {
-        if (user.username === identifier && user.password === password) {
-          userFound = true;
-        }
-      });
-      if (userFound) {
-        localStorage.setItem("currentUser", JSON.stringify({ username: identifier }));
-        showLoginForm();
-      } else {
-        showAuthError("Invalid username or password");
-      }
-    }
-  } catch (error) {
-    showAuthError(error.message || "Login failed.");
-  }
-});
-
-// ==========================================
-// AUTH - SIGNUP (CREATE ACCOUNT)
-// ==========================================
-signupForm.addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const username = signupUsername.value.trim();
-  const email = signupEmail.value.trim();
-  const password = signupPassword.value.trim();
-
-  if (!username || !email || !password) {
-    showAuthError("Please fill in all fields");
-    return;
-  }
-  if (password.length < 6) {
-    showAuthError("Password should be at least 6 characters");
-    return;
-  }
-
-  try {
-    if (isFirebaseReady && auth) {
-      const userCredential = await auth.createUserWithEmailAndPassword(email, password);
-      await usersCollection.doc(userCredential.user.uid).set({
-        displayName: username,
-        email: userCredential.user.email,
-        coins: 150,
-        purchasedCosmetics: [],
-        achievements: [],
-        playTime: 0
-      });
-      showAuthError(`Account created successfully! Welcome, ${username}`, "success");
-      setTimeout(() => {
-        showLoginForm();
-        signupForm.reset();
-        hideAuthError();
-      }, 2000);
-    } else {
-      // Mock signup
-      createMockUser(username, password);
-      localStorage.setItem("userData", JSON.stringify({
-        displayName: username,
-        coins: 150,
-        purchasedCosmetics: [],
-        achievements: [],
-        playTime: 0
-      }));
-      showAuthError(`Mock account created: ${username}`, "success");
-      setTimeout(() => {
-        showLoginForm();
-        signupForm.reset();
-        hideAuthError();
-      }, 2000);
-    }
-  } catch (error) {
-    showAuthError(error.message || "Signup failed. This email may already be registered.");
-  }
-});
-
-// ==========================================
-// AUTH - FORGOT PASSWORD
-// ==========================================
-forgotPasswordBtn.addEventListener("click", (e) => {
-  e.preventDefault();
-  const identifier = forgotIdentifier.value.trim();
-
-  if (!identifier) {
-    showAuthError("Please enter your username or email");
-    return;
-  }
-
-  if (isFirebaseReady && auth) {
-    try {
-      await auth.sendPasswordResetEmail(identifier);
-      passwordResetRequestsCollection.add({
-        email: identifier,
-        requestedAt: firebase.firestore.FieldValue.serverTimestamp(),
-        status: "pending",
-        resolved: false
-      });
-      showAuthError(`Password reset email sent to ${identifier}!`, "success");
-      setTimeout(() => hideAuthError(), 3000);
-      showLoginForm();
-      forgotPasswordForm.reset();
-    } catch (error) {
-      showAuthError(error.message || "User not found.");
-    }
-  } else {
-    // Mock mode
-    let userExists = false;
-    mockUsers.users.forEach(user => {
-      if (user.username === identifier) userExists = true;
-    });
-    if (userExists) {
-      passwordResetRequestsCollection.add({
-        email: identifier,
-        requestedAt: new Date(),
-        status: "pending",
-        resolved: false
-      });
-      showAuthError(`Password reset requested for ${identifier}! Admin notified.`, "success");
-      setTimeout(() => hideAuthError(), 3000);
-      showLoginForm();
-      forgotPasswordForm.reset();
-    } else {
-      showAuthError("User not found. Please sign up first.");
-    }
-  }
-});
-
-// ==========================================
-// AUTH - LOGOUT
-// ==========================================
-document.getElementById("logout-btn").addEventListener("click", (e) => {
-  e.preventDefault();
-  if (isFirebaseReady && auth) {
-    auth.signOut().then(() => {
-      loginScreen.style.display = "block";
-      mainApp.style.display = "none";
-      loginUsername.value = "";
-      loginPassword.value = "";
-      if (activePlaytimeTimer) {
-        clearInterval(activePlaytimeTimer);
-        activePlaytimeTimer = null;
-        totalPlayTimeMs = 0;
-        playtimeDisplay.style.display = "none";
-        playtimeDisplay.classList.remove("playing");
-      }
-    });
-  } else {
-    mainApp.style.display = "none";
-    loginScreen.style.display = "block";
-    loginUsername.value = "";
-    loginPassword.value = "";
-    if (activePlaytimeTimer) {
-      clearInterval(activePlaytimeTimer);
-      activePlaytimeTimer = null;
-      totalPlayTimeMs = 0;
-      playtimeDisplay.style.display = "none";
-      playtimeDisplay.classList.remove("playing");
-    }
-  }
-});
-
-// ==========================================
-// FORM TOGGLE FUNCTIONS
-// ==========================================
-function showLoginForm() {
-  loginForm.style.display = "block";
-  signupForm.style.display = "none";
-  forgotPasswordForm.style.display = "none";
-  authError.style.display = "none";
-  const authBtn = loginForm.querySelector('button[type="submit"]');
-  if (authBtn) authBtn.textContent = "LOG IN";
-  loginUsername.focus();
-}
-
-function showSignupForm() {
-  loginForm.style.display = "none";
-  signupForm.style.display = "block";
-  forgotPasswordForm.style.display = "none";
-  // The signup form already has "CREATE ACCOUNT" button text
-  // Just ensure login form button is updated too (though hidden)
-  const authBtn = loginForm.querySelector('button[type="submit"]');
-  if (authBtn) authBtn.textContent = "CREATE ACCOUNT";
-}
-
-function showForgotPasswordForm() {
-  loginForm.style.display = "none";
-  signupForm.style.display = "none";
-  forgotPasswordForm.style.display = "block";
-}
-
-// ==========================================
-// EVENT LISTENERS FOR FORM TOGGLES
-// ==========================================
-
-// Signup link in login form shows signup form
-document.querySelector('.signup-link').addEventListener("click", (e) => {
-  e.preventDefault();
-  showSignupForm();
-});
-
-// Back to login from signup form
-document.querySelector('#signup-form .login-links a').addEventListener("click", (e) => {
-  e.preventDefault();
-  showLoginForm();
-});
-
-// Forgot password link in login form shows forgot password form
-document.querySelector('.forgot-password-link').addEventListener("click", (e) => {
-  e.preventDefault();
-  showForgotPasswordForm();
-});
-
-// Back to login from forgot password form
-document.querySelector('#forgot-password-form .login-links a').addEventListener("click", (e) => {
-  e.preventDefault();
-  showLoginForm();
-});
-
-// ==========================================
-// INITIAL FORM DISPLAY
-// ==========================================
-// On page load, show login form
-document.addEventListener("DOMContentLoaded", showLoginForm);
-
-// ==========================================
-// HELPER FUNCTIONS
-// ==========================================
-function showAuthError(message, isSuccess = false) {
+function showAuthMessage(message, isSuccess) {
+  if (!authError) return;
   authError.textContent = message;
   authError.style.display = "block";
   authError.style.color = isSuccess ? "var(--success-green)" : "var(--error-red)";
 }
 
-function hideAuthError() {
+function hideAuthMessage() {
+  if (!authError) return;
   authError.style.display = "none";
+  authError.textContent = "";
 }
 
-// ==========================================
-// INITIAL CHAT SETUP
-// ==========================================
-(() => {
-  const now = new Date();
-  chatMessages.innerHTML = `
-    <div class="message system">
-      <span>Welcome to GameSite Chat!</span>
-    </div>
-    <div class="message user">
-      <span class="user">You</span>
-      <span class="text" style="color:var(--steam-text);">Hey! This is a Discord‑style chat preview.</span>
-      <span class="time" style="color:var(--steam-muted);font-size:0.7rem;">10:00</span>
-    </div>
-  `;
-})();
+// ============================================================
+// Auth form switching (this is the part that was broken)
+// ============================================================
+function setAuthMode(mode) {
+  if (!loginBox) return;
+  loginBox.classList.remove("mode-login", "mode-signup", "mode-forgot");
+  loginBox.classList.add(`mode-${mode}`);
+}
+
+function showLoginForm() {
+  if (!loginForm) return;
+  loginForm.style.display = "block";
+  signupForm.style.display = "none";
+  forgotForm.style.display = "none";
+  setAuthMode("login");
+  hideAuthMessage();
+  const usernameField = $("#login-username");
+  if (usernameField) usernameField.focus();
+}
+
+function showSignupForm() {
+  if (!signupForm) return;
+  loginForm.style.display = "none";
+  signupForm.style.display = "block";
+  forgotForm.style.display = "none";
+  setAuthMode("signup");
+  hideAuthMessage();
+  const field = $("#signup-username");
+  if (field) field.focus();
+}
+
+function showForgotPasswordForm() {
+  if (!forgotForm) return;
+  loginForm.style.display = "none";
+  signupForm.style.display = "none";
+  forgotForm.style.display = "block";
+  setAuthMode("forgot");
+  hideAuthMessage();
+  const field = $("#forgot-identifier");
+  if (field) field.focus();
+}
+
+// Direct listeners on the exact links that exist in index.html.
+// (Using ids, not fragile descendant selectors.)
+const signupLink = $(".signup-link");
+if (signupLink) {
+  signupLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    showSignupForm();
+  });
+}
+
+const forgotLink = $(".forgot-password-link");
+if (forgotLink) {
+  forgotLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    showForgotPasswordForm();
+  });
+}
+
+const backFromSignup = $("#login-link-from-signup");
+if (backFromSignup) {
+  backFromSignup.addEventListener("click", (e) => {
+    e.preventDefault();
+    showLoginForm();
+  });
+}
+
+const backFromForgot = $("#back-to-login-from-forgot");
+if (backFromForgot) {
+  backFromForgot.addEventListener("click", (e) => {
+    e.preventDefault();
+    showLoginForm();
+  });
+}
+
+// ============================================================
+// Screens
+// ============================================================
+function showLoginScreen() {
+  mainApp.style.display = "none";
+  loadingScreen.style.display = "none";
+  loginScreen.style.display = "block";
+  showLoginForm();
+}
+
+function showLoadingScreen(displayName, photoURL) {
+  loginScreen.style.display = "none";
+  mainApp.style.display = "none";
+  loadingScreen.style.display = "block";
+  if (accountName) accountName.textContent = displayName || "Player";
+  if (accountAvatar && photoURL) accountAvatar.src = photoURL;
+}
+
+function enterApp() {
+  loadingScreen.style.display = "none";
+  loginScreen.style.display = "none";
+  mainApp.style.display = "block";
+
+  const name = (state.user && state.user.displayName) || "Player";
+  const photo = (state.user && state.user.photoURL) || DEFAULT_AVATAR;
+
+  [topAvatar, $("#profile-avatar")].forEach((img) => {
+    if (img) img.src = photo;
+  });
+  [topName, $("#profile-name")].forEach((el) => {
+    if (el) el.textContent = name;
+  });
+
+  renderCoins();
+  renderGames();
+  renderFriends();
+  renderProfile("info");
+  renderShop();
+  renderAchievementsModal();
+  initChat();
+  switchSection("store");
+}
+
+function renderCoins() {
+  const coins = state.data ? state.data.coins : 0;
+  const el = $("#profile-coins");
+  if (el) el.textContent = `Coins: ${coins}`;
+  const badge = $("#coin-balance");
+  if (badge) badge.textContent = coins;
+}
+
+// ============================================================
+// Local demo storage
+// ============================================================
+const MOCK_USERS_KEY = "gamesite_mock_users";
+const MOCK_SESSION_KEY = "gamesite_mock_session";
+
+function loadLocalJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveLocalJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (err) {
+    console.warn("localStorage write failed:", err);
+  }
+}
+
+function loadMockUsers() {
+  return loadLocalJson(MOCK_USERS_KEY, {});
+}
+
+function userDataKey(uid) {
+  return `gamesite_userdata_${uid}`;
+}
+
+function defaultUserData(displayName) {
+  return {
+    displayName: displayName || "Player",
+    coins: STARTING_COINS,
+    purchasedCosmetics: [],
+    achievements: [],
+    playTime: 0 // total milliseconds played
+  };
+}
+
+function loadLocalUserData(uid, displayName) {
+  const data = loadLocalJson(userDataKey(uid), null);
+  if (data) {
+    data.achievements = data.achievements || [];
+    data.purchasedCosmetics = data.purchasedCosmetics || [];
+    data.playTime = data.playTime || 0;
+    data.coins = typeof data.coins === "number" ? data.coins : STARTING_COINS;
+    return data;
+  }
+  let fresh = defaultUserData(displayName);
+  if (uid === "demo-user") fresh = { ...fresh, coins: 5000 }; // plenty to test the shop
+  saveLocalJson(userDataKey(uid), fresh);
+  return fresh;
+}
+
+// ============================================================
+// User data (Firebase or local)
+// ============================================================
+async function loadUserData() {
+  if (!state.user) return defaultUserData();
+
+  if (isFirebaseReady && usersCollection) {
+    try {
+      const ref = usersCollection.doc(state.user.uid);
+      const snap = await ref.get();
+      if (snap.exists) {
+        const data = snap.data() || {};
+        return {
+          displayName: data.displayName || state.user.displayName,
+          coins: typeof data.coins === "number" ? data.coins : STARTING_COINS,
+          purchasedCosmetics: data.purchasedCosmetics || [],
+          achievements: data.achievements || [],
+          playTime: data.playTime || 0
+        };
+      }
+      const fresh = defaultUserData(state.user.displayName);
+      await ref.set(fresh);
+      return fresh;
+    } catch (err) {
+      console.warn("Could not read Firestore profile:", err);
+    }
+  }
+  return loadLocalUserData(state.user.uid, state.user.displayName);
+}
+
+let saveTimer = null;
+function saveUserData(immediate) {
+  if (!state.data || !state.user) return;
+  const persist = () => {
+    if (isFirebaseReady && usersCollection) {
+      usersCollection.doc(state.user.uid).set(state.data, { merge: true }).catch((err) => {
+        console.warn("Could not save profile:", err);
+      });
+    } else {
+      saveLocalJson(userDataKey(state.user.uid), state.data);
+    }
+  };
+  clearTimeout(saveTimer);
+  if (immediate) persist();
+  else saveTimer = setTimeout(persist, 400);
+}
+
+// ============================================================
+// Login
+// ============================================================
+loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const identifier = $("#login-username").value.trim();
+  const password = $("#login-password").value;
+
+  if (!identifier || !password) {
+    showAuthMessage("Please enter your username/email and password.");
+    return;
+  }
+
+  const button = loginForm.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+
+  try {
+    if (isFirebaseReady && auth) {
+      let email = identifier;
+      if (!identifier.includes("@")) {
+        const lookup = await usernamesCollection.doc(identifier.toLowerCase()).get();
+        if (!lookup.exists) {
+          showAuthMessage("No account found with that username. Try your email address.");
+          return;
+        }
+        email = lookup.data().email;
+      }
+      const cred = await auth.signInWithEmailAndPassword(email, password);
+      // The onAuthStateChanged listener below performs the screen transition.
+      state.user = {
+        uid: cred.user.uid,
+        displayName: cred.user.displayName || identifier.split("@")[0],
+        photoURL: cred.user.photoURL || DEFAULT_AVATAR
+      };
+    } else {
+      const users = loadMockUsers();
+      const record = users[identifier.toLowerCase()];
+      if (!record || record.password !== password) {
+        showAuthMessage("Invalid username or password. New here? Create an account.");
+        return;
+      }
+      state.user = { uid: record.uid, displayName: record.displayName, photoURL: DEFAULT_AVATAR };
+      state.data = loadLocalUserData(record.uid, record.displayName);
+      saveLocalJson(MOCK_SESSION_KEY, record.uid);
+      showLoadingScreen(state.user.displayName, state.user.photoURL);
+      setTimeout(enterApp, 1400);
+    }
+  } catch (err) {
+    showAuthMessage(friendlyAuthError(err));
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+
+// ============================================================
+// Sign up
+// ============================================================
+signupForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = $("#signup-username").value.trim();
+  const email = $("#signup-email").value.trim();
+  const password = $("#signup-password").value;
+
+  if (!username || !email || !password) {
+    showAuthMessage("Please fill in every field.");
+    return;
+  }
+  if (password.length < 6) {
+    showAuthMessage("Password must be at least 6 characters.");
+    return;
+  }
+
+  const button = signupForm.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+
+  try {
+    if (isFirebaseReady && auth) {
+      // Don't let the auth listener jump into the app mid-signup.
+      suppressAuthListener = true;
+      const cred = await auth.createUserWithEmailAndPassword(email, password);
+      await cred.user.updateProfile({ displayName: username });
+
+      await usersCollection.doc(cred.user.uid).set(defaultUserData(username));
+      // Public username -> email map so people can log in with a username.
+      try {
+        await usernamesCollection.doc(username.toLowerCase()).set({ email, uid: cred.user.uid });
+      } catch (err) {
+        console.warn("Could not claim username:", err);
+      }
+
+      await auth.signOut();
+      signupForm.reset();
+      showLoginForm();
+      showAuthMessage(`Account "${username}" created. You can log in now.`, true);
+      setTimeout(() => { suppressAuthListener = false; }, 1000);
+    } else {
+      const users = loadMockUsers();
+      const key = username.toLowerCase();
+      if (users[key]) {
+        showAuthMessage("That username is already taken.");
+        return;
+      }
+      const uid = `local_${Date.now()}`;
+      users[key] = { uid, displayName: username, email, password };
+      saveLocalJson(MOCK_USERS_KEY, users);
+      saveLocalJson(userDataKey(uid), defaultUserData(username));
+
+      signupForm.reset();
+      showLoginForm();
+      showAuthMessage(`Account "${username}" created. You can log in now.`, true);
+    }
+  } catch (err) {
+    suppressAuthListener = false;
+    showAuthMessage(friendlyAuthError(err));
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+// ============================================================
+// Forgot password
+// ============================================================
+forgotForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const identifier = $("#forgot-identifier").value.trim();
+  if (!identifier) {
+    showAuthMessage("Enter your username or email.");
+    return;
+  }
+
+  const button = forgotForm.querySelector('button[type="submit"]');
+  if (button) button.disabled = true;
+
+  try {
+    let email = identifier;
+
+    if (isFirebaseReady && auth) {
+      if (!identifier.includes("@") && usernamesCollection) {
+        const lookup = await usernamesCollection.doc(identifier.toLowerCase()).get();
+        if (!lookup.exists) {
+          showAuthMessage("No account found with that username.");
+          return;
+        }
+        email = lookup.data().email;
+      }
+
+      // Log the request for the admin dashboard.
+      try {
+        await resetRequestsCollection.add({
+          identifier,
+          email,
+          requestedAt: firebase.firestore.FieldValue.serverTimestamp(),
+          status: "pending",
+          resolved: false
+        });
+      } catch (err) {
+        console.warn("Could not log reset request:", err);
+      }
+
+      await auth.sendPasswordResetEmail(email);
+      forgotForm.reset();
+      showLoginForm();
+      showAuthMessage(`Password reset email sent to ${email}.`, true);
+    } else {
+      const users = loadMockUsers();
+      const record = users[identifier.toLowerCase()];
+      if (!record) {
+        showAuthMessage("No account found. Create one first.");
+        return;
+      }
+      forgotForm.reset();
+      showLoginForm();
+      showAuthMessage(
+        "Reset request created. In demo mode the password stays the same — sign up for a new account if needed.",
+        true
+      );
+    }
+  } catch (err) {
+    showAuthMessage(friendlyAuthError(err));
+  } finally {
+    if (button) button.disabled = false;
+  }
+});
+
+function friendlyAuthError(err) {
+  const code = (err && err.code) || "";
+  if (code.includes("user-not-found")) return "No account found with those details.";
+  if (code.includes("wrong-password") || code.includes("invalid-credential")) return "Incorrect password.";
+  if (code.includes("email-already-in-use")) return "That email is already registered.";
+  if (code.includes("invalid-email")) return "That email address looks invalid.";
+  if (code.includes("too-many-requests")) return "Too many attempts. Please wait a moment.";
+  if (code.includes("network-request-failed")) return "Network error. Check your connection.";
+  return (err && err.message) || "Something went wrong. Please try again.";
+}
+
+// ============================================================
+// Session restore
+// ============================================================
+function restoreDemoSession() {
+  const uid = loadLocalJson(MOCK_SESSION_KEY, null);
+  if (!uid) return false;
+  const users = loadMockUsers();
+  const record = Object.values(users).find((u) => u.uid === uid) ||
+    (uid === "demo-user" ? { uid: "demo-user", displayName: "DemoUser" } : null);
+  if (!record) return false;
+  state.user = { uid: record.uid, displayName: record.displayName, photoURL: DEFAULT_AVATAR };
+  state.data = loadLocalUserData(record.uid, record.displayName);
+  showLoadingScreen(state.user.displayName, state.user.photoURL);
+  setTimeout(enterApp, 900);
+  return true;
+}
+
+if (isFirebaseReady && auth) {
+  auth.onAuthStateChanged(async (user) => {
+    if (!user) {
+      stopPlaytime();
+      state.user = null;
+      state.data = null;
+      showLoginScreen();
+      return;
+    }
+    // Skip if we already finished logging in manually.
+    if (state.user && state.user.uid === user.uid && mainApp.style.display === "block") return;
+    state.user = {
+      uid: user.uid,
+      displayName: user.displayName || (user.email || "").split("@")[0] || "Player",
+      photoURL: user.photoURL || DEFAULT_AVATAR
+    };
+    state.data = await loadUserData();
+    showLoadingScreen(state.user.displayName, state.user.photoURL);
+    setTimeout(enterApp, 1200);
+  });
+} else {
+  // Demo mode: seed a demo account, then either restore a session or show login.
+  const users = loadMockUsers();
+  if (!users.demouser && !users.demo) {
+    users.demouser = {
+      uid: "demo-user",
+      displayName: "DemoUser",
+      email: "demo@example.com",
+      password: "demo123"
+    };
+    saveLocalJson(MOCK_USERS_KEY, users);
+  }
+  if (!restoreDemoSession()) showLoginScreen();
+}
+
+// ============================================================
+// Logout
+// ============================================================
+const logoutBtn = $("#logout-btn");
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", async (e) => {
+    e.preventDefault();
+    stopPlaytime();
+    if (isFirebaseReady && auth) {
+      try {
+        await auth.signOut();
+      } catch (err) {
+        console.warn(err);
+      }
+    } else {
+      localStorage.removeItem(MOCK_SESSION_KEY);
+    }
+    if (state.chatUnsubscribe) {
+      state.chatUnsubscribe();
+      state.chatUnsubscribe = null;
+    }
+    state.user = null;
+    state.data = null;
+    loginForm.reset();
+    signupForm.reset();
+    showLoginScreen();
+  });
+}
+
+// Make dropdown links work on click too (helpful on touch devices).
+const userBar = $(".user-bar");
+if (userBar) {
+  userBar.addEventListener("click", () => userBar.classList.toggle("open"));
+}
+
+// ============================================================
+// Navigation
+// ============================================================
+const SECTIONS = {
+  store: $("#store-section"),
+  library: $("#library-section"),
+  community: $("#chat-section"),
+  profile: $("#profile-section")
+};
+
+function switchSection(name) {
+  Object.entries(SECTIONS).forEach(([key, el]) => {
+    if (!el) return;
+    el.style.display = key === name ? (key === "community" ? "block" : "block") : "none";
+  });
+  navItems.forEach((a) => a.classList.toggle("active", a.dataset.section === name));
+  if (name === "profile") renderProfile("info");
+}
+
+navItems.forEach((item) => {
+  item.addEventListener("click", (e) => {
+    e.preventDefault();
+    switchSection(item.dataset.section || "store");
+  });
+});
+
+const profileLink = $("#profile-link");
+if (profileLink) profileLink.addEventListener("click", (e) => { e.preventDefault(); switchSection("profile"); });
+
+const sidebarLinks = $$(".sidebar-nav a");
+sidebarLinks.forEach((link) => {
+  link.addEventListener("click", (e) => {
+    e.preventDefault();
+    sidebarLinks.forEach((l) => l.classList.remove("active"));
+    link.classList.add("active");
+    const label = link.textContent.trim();
+    if (label === "All Games" || label === "Played") switchSection("library");
+  });
+});
+
+// ============================================================
+// Store / library rendering
+// ============================================================
+function gameCard(game) {
+  return `
+    <div class="grid-card" data-game="${game.id}">
+      <img src="${game.image}" alt="${game.title}" loading="lazy">
+      <h3>${game.title}</h3>
+      <a href="#" class="play-btn" data-play="${game.id}">Play</a>
+    </div>`;
+}
+
+function renderGames() {
+  const storeGrid = $("#game-grid");
+  if (storeGrid) storeGrid.innerHTML = GAMES.map(gameCard).join("");
+
+  const libraryGrid = $("#library-grid");
+  if (libraryGrid) {
+    libraryGrid.innerHTML = GAMES.map(gameCard).join("");
+  }
+
+  $$("[data-play]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      const game = GAMES.find((g) => g.id === btn.dataset.play);
+      if (game) startPlaytime(game);
+    });
+  });
+}
+
+function renderFriends() {
+  const list = $("#friends-list");
+  if (!list) return;
+  const friends = [
+    { name: "PixelPal", status: "online", game: "Neon Drift" },
+    { name: "Alex", status: "online", game: "Castle Siege" },
+    { name: "Sam", status: "offline" },
+    { name: "Riley", status: "offline" }
+  ];
+  list.innerHTML = friends
+    .map((f) => {
+      if (f.status === "online") {
+        return `<div class="friend-item friend-online">${f.name} — playing ${f.game}</div>`;
+      }
+      return `<div class="friend-item friend-offline">${f.name} — offline</div>`;
+    })
+    .join("");
+}
+
+// ============================================================
+// Playtime + coin rewards
+// ============================================================
+function startPlaytime(game) {
+  if (!state.data) return;
+  stopPlaytime();
+  state.playingGame = game.title;
+  state.sessionPlayMs = 0;
+
+  if (playtimeDisplay) {
+    playtimeDisplay.style.display = "block";
+    playtimeDisplay.classList.add("playing");
+    updatePlaytimeDisplay();
+  }
+
+  state.demoTimer = setInterval(() => {
+    state.sessionPlayMs += 1000;
+    if (state.data) state.data.playTime = (state.data.playTime || 0) + 1000;
+
+    if (state.sessionPlayMs % REWARD_INTERVAL_MS === 0) {
+      addCoins(REWARD_AMOUNT);
+      state.sessionCoins += REWARD_AMOUNT;
+    }
+    if (state.sessionPlayMs % 10000 === 0) saveUserData(true);
+    if (state.sessionPlayMs === 60000 || state.sessionPlayMs === 3600000) checkAchievements();
+    updatePlaytimeDisplay();
+  }, 1000);
+
+  checkAchievements();
+}
+
+function updatePlaytimeDisplay() {
+  if (!playtimeDisplay) return;
+  const intoCycle = state.sessionPlayMs % REWARD_INTERVAL_MS;
+  const remaining = REWARD_INTERVAL_MS - intoCycle;
+  playtimeDisplay.innerHTML =
+    `▶ Playing <strong>${state.playingGame}</strong> · ${formatDuration(state.sessionPlayMs)} ` +
+    `<span style="color:var(--steam-muted)">· +${REWARD_AMOUNT} coins in ${formatDuration(remaining)}</span>`;
+}
+
+function stopPlaytime() {
+  if (state.demoTimer) {
+    clearInterval(state.demoTimer);
+    state.demoTimer = null;
+  }
+  if (playtimeDisplay) {
+    playtimeDisplay.style.display = "none";
+    playtimeDisplay.classList.remove("playing");
+  }
+  if (state.data) saveUserData(true);
+  state.playingGame = null;
+  state.sessionPlayMs = 0;
+}
+
+if (playtimeDisplay) {
+  playtimeDisplay.addEventListener("click", stopPlaytime);
+}
+
+function addCoins(amount) {
+  if (!state.data) return;
+  state.data.coins = (state.data.coins || 0) + amount;
+  renderCoins();
+  saveUserData();
+}
+
+// ============================================================
+// Achievements
+// ============================================================
+function hasAchievement(id) {
+  return !!(state.data && state.data.achievements.includes(id));
+}
+
+function unlockAchievement(id) {
+  if (!state.data || hasAchievement(id)) return;
+  state.data.achievements.push(id);
+  saveUserData(true);
+  renderAchievementsModal();
+  const meta = ACHIEVEMENTS.find((a) => a.id === id);
+  showToast(`Achievement unlocked: ${meta ? meta.name : id}`);
+}
+
+function showToast(message) {
+  let toast = $("#app-toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "app-toast";
+    toast.style.cssText =
+      "position:fixed;top:80px;right:20px;background:#2a2d37;border-left:4px solid #2ecc71;" +
+      "color:#c9d1d9;padding:.8rem 1.2rem;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.4);" +
+      "z-index:10000;font-size:.85rem;transition:opacity .3s;";
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.style.opacity = "1";
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => {
+    toast.style.opacity = "0";
+  }, 3000);
+}
+
+function checkAchievements() {
+  if (!state.data) return;
+  unlockAchievement("first_login");
+
+  if (state.playingGame) unlockAchievement("first_play");
+  const played = state.data.playTime || 0;
+  if (played >= 10 * 60 * 1000) unlockAchievement("ten_minutes");
+  if (played >= 60 * 60 * 1000) unlockAchievement("one_hour");
+  if ((state.data.purchasedCosmetics || []).length > 0) unlockAchievement("first_purchase");
+  if (state.data.sentMessage) unlockAchievement("first_message");
+}
+
+function renderAchievementsModal() {
+  const list = $("#achievements-list");
+  if (!list) return;
+  list.innerHTML = ACHIEVEMENTS.map((a) => {
+    const done = hasAchievement(a.id);
+    return `
+      <div class="achievement-card ${done ? "completed" : "incomplete"}">
+        <h4>${a.name}</h4>
+        <p>${a.desc}</p>
+        <div class="status">${done ? "✔ Unlocked" : "Locked"}</div>
+      </div>`;
+  }).join("");
+}
+
+// ============================================================
+// Shop
+// ============================================================
+function renderShop() {
+  const shopList = $("#shop-list");
+  if (!shopList) return;
+  const owned = state.data ? state.data.purchasedCosmetics : [];
+  shopList.innerHTML = SHOP_ITEMS.map((item) => {
+    const isOwned = owned.includes(item.id);
+    return `
+      <div class="shop-item ${isOwned ? "owned" : ""}">
+        <img src="${item.image}" alt="${item.name}">
+        <h4>${item.name}</h4>
+        <p>${item.description}</p>
+        <div class="price">${item.price} coins</div>
+        <div class="owned">Owned</div>
+        <button class="buy-btn" data-buy="${item.id}" ${isOwned ? "disabled" : ""}>
+          ${isOwned ? "Purchased" : "Buy"}
+        </button>
+      </div>`;
+  }).join("");
+
+  shopList.querySelectorAll("[data-buy]").forEach((btn) => {
+    btn.addEventListener("click", () => buyItem(btn.dataset.buy));
+  });
+}
+
+function buyItem(id) {
+  if (!state.data) return;
+  const item = SHOP_ITEMS.find((i) => i.id === id);
+  if (!item) return;
+
+  if (state.data.purchasedCosmetics.includes(id)) {
+    setPurchaseResult("You already own this item.");
+    return;
+  }
+  if (state.data.coins < item.price) {
+    setPurchaseResult(`Not enough coins — you need ${item.price - state.data.coins} more.`);
+    return;
+  }
+
+  state.data.coins -= item.price;
+  state.data.purchasedCosmetics.push(id);
+  saveUserData(true);
+  renderCoins();
+  renderShop();
+  checkAchievements();
+  setPurchaseResult(`Purchased ${item.name}!`);
+}
+
+function setPurchaseResult(message) {
+  const el = $("#purchase-result");
+  if (el) el.textContent = message;
+}
+
+const shopLink = $("#shop-link");
+if (shopLink) {
+  shopLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    openModal("#shop-modal");
+  });
+}
+
+const achievementsLink = $("#achievements-link");
+if (achievementsLink) {
+  achievementsLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    openModal("#achievements-modal");
+  });
+}
+
+// ============================================================
+// Modals
+// ============================================================
+function openModal(selector) {
+  const modal = $(selector);
+  if (!modal) return;
+  if (selector === "#shop-modal") {
+    renderShop();
+    setPurchaseResult("");
+  }
+  if (selector === "#achievements-modal") renderAchievementsModal();
+  modal.style.display = "flex";
+}
+
+function closeModals() {
+  $$(".modal").forEach((m) => (m.style.display = "none"));
+}
+
+$$(".modal").forEach((modal) => {
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) closeModals();
+  });
+  const closeBtn = modal.querySelector(".modal-close");
+  if (closeBtn) closeBtn.addEventListener("click", closeModals);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeModals();
+});
+
+// ============================================================
+// Profile tabs
+// ============================================================
+$$(".profile-tabs button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    $$(".profile-tabs button").forEach((b) => b.classList.remove("tab-active"));
+    btn.classList.add("tab-active");
+    renderProfile(btn.dataset.tab);
+  });
+});
+
+function renderProfile(tab) {
+  const content = $("#profile-content");
+  if (!content || !state.data) return;
+
+  if (tab === "achievements") {
+    const unlocked = state.data.achievements.length;
+    content.innerHTML = `<p>${unlocked} / ${ACHIEVEMENTS.length} achievements unlocked</p>`;
+    renderAchievementsModal();
+    return;
+  }
+
+  if (tab === "shop") {
+    content.innerHTML = `<p>Spend your coins on cosmetics.</p>
+      <button class="btn-login" style="max-width:220px;margin:1rem auto;" id="open-shop-btn">Open Shop</button>`;
+    const openBtn = $("#open-shop-btn");
+    if (openBtn) openBtn.addEventListener("click", () => openModal("#shop-modal"));
+    return;
+  }
+
+  const hours = ((state.data.playTime || 0) / 3600000).toFixed(1);
+  content.innerHTML = `
+    <p style="margin-bottom:.5rem;"><strong>Coins:</strong> ${state.data.coins}</p>
+    <p style="margin-bottom:.5rem;"><strong>Total playtime:</strong> ${hours} hours</p>
+    <p style="margin-bottom:.5rem;"><strong>Cosmetics owned:</strong> ${state.data.purchasedCosmetics.length}</p>
+    <p style="color:var(--steam-muted);font-size:.8rem;margin-top:1rem;">
+      Earn ${REWARD_AMOUNT} coins for every 10 minutes of playtime.
+    </p>`;
+}
+
+// ============================================================
+// Chat
+// ============================================================
+function initChat() {
+  const container = $("#chat-messages");
+  if (!container) return;
+  container.innerHTML = `<div class="message system"><span>Welcome to GameSite Chat!</span></div>`;
+
+  if (isFirebaseReady && chatCollection) {
+    try {
+      state.chatUnsubscribe = chatCollection
+        .orderBy("createdAt", "asc")
+        .limit(80)
+        .onSnapshot(
+          (snap) => {
+            container.innerHTML = `<div class="message system"><span>Welcome to GameSite Chat!</span></div>`;
+            snap.forEach((doc) => {
+              const m = doc.data();
+              appendChatMessage(m.user || "Unknown", m.text || "", m.createdAt);
+            });
+            container.scrollTop = container.scrollHeight;
+          },
+          (err) => {
+            console.warn("Chat listener failed:", err);
+            container.innerHTML =
+              `<div class="message system"><span>Chat is unavailable right now (check Firestore rules).</span></div>`;
+          }
+        );
+    } catch (err) {
+      console.warn("Chat init failed:", err);
+    }
+  } else {
+    const history = loadLocalJson("gamesite_chat", []);
+    history.slice(-40).forEach((m) => appendChatMessage(m.user, m.text, m.time));
+    container.scrollTop = container.scrollHeight;
+  }
+}
+
+function appendChatMessage(user, text, time) {
+  const container = $("#chat-messages");
+  if (!container) return;
+  const stamp = time && time.toDate
+    ? time.toDate()
+    : time
+    ? new Date(time)
+    : new Date();
+  const div = document.createElement("div");
+  div.className = "message user";
+  div.innerHTML = `
+    <span class="user">${escapeHtml(user)}</span>
+    <span class="text">${escapeHtml(text)}</span>
+    <span class="time">${stamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>`;
+  container.appendChild(div);
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+async function sendChatMessage() {
+  const input = $("#chat-input");
+  if (!input || !state.user) return;
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+
+  if (isFirebaseReady && chatCollection) {
+    try {
+      await chatCollection.add({
+        user: state.user.displayName,
+        uid: state.user.uid,
+        text,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    } catch (err) {
+      console.warn("Could not send message:", err);
+      showToast("Message could not be sent (check Firestore rules).");
+    }
+  } else {
+    const history = loadLocalJson("gamesite_chat", []);
+    history.push({ user: state.user.displayName, text, time: Date.now() });
+    saveLocalJson("gamesite_chat", history.slice(-200));
+    appendChatMessage(state.user.displayName, text, Date.now());
+    const container = $("#chat-messages");
+    if (container) container.scrollTop = container.scrollHeight;
+  }
+
+  if (state.data && !state.data.sentMessage) {
+    state.data.sentMessage = true;
+    checkAchievements();
+  }
+}
+
+const chatSendBtn = $(".chat-send");
+if (chatSendBtn) chatSendBtn.addEventListener("click", sendChatMessage);
+
+const chatInputEl = $("#chat-input");
+if (chatInputEl) {
+  chatInputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sendChatMessage();
+    }
+  });
+}
+
+const chatCloseBtn = $(".chat-close");
+if (chatCloseBtn) {
+  chatCloseBtn.addEventListener("click", () => switchSection("store"));
+}
+
+// ============================================================
+// Boot
+// ============================================================
+// The login form is visible by default in the markup; make sure the
+// mode styling matches even before a session check completes.
+showLoginForm();
