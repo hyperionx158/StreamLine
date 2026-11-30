@@ -4,10 +4,33 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>GameSite - Library</title>
+  <!-- Firebase SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-firestore-compat.js"></script>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
+
+  <!-- ==========================
+     FIREBASE INIT (will be set in script.js)
+  ========================== -->
+  <script>
+    // TODO: Replace with your Firebase project configuration
+    const firebaseConfig = {
+      apiKey: "YOUR_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+  </script>
 
   <!-- ==========================
      LOGIN SCREEN
@@ -20,19 +43,20 @@
       </div>
       <form id="login-form">
         <div class="form-group">
-          <label for="username">Username or Email</label>
-          <input type="text" id="username" name="username" placeholder="Enter your username" required>
+          <label for="login-username">Username or Email</label>
+          <input type="text" id="login-username" name="username" placeholder="Enter your username" required>
         </div>
         <div class="form-group">
-          <label for="password">Password</label>
-          <input type="password" id="password" name="password" placeholder="••••••••" required>
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" name="password" placeholder="••••••••" required>
         </div>
         <button type="submit" class="btn-login">LOG IN</button>
         <div class="login-links">
+          <a href="#" id="signup-link">Create account</a>
           <a href="#">Forgot password?</a>
-          <a href="#">Install Steam</a>
         </div>
       </form>
+      <div id="auth-error" style="margin-top:1rem;color:#e74c3c;font-size:0.8rem;display:none;"></div>
     </div>
   </section>
 
@@ -53,7 +77,7 @@
   </section>
 
   <!-- ==========================
-     MAIN APP (STORE / LIBRARY / COMMUNITY)
+     MAIN APP (STORE / LIBRARY / COMMUNITY / PROFILE)
   ========================== -->
   <section id="main-app" class="full-screen">
 
@@ -68,14 +92,15 @@
         <a href="#" class="nav-item active" data-section="store">Store</a>
         <a href="#" class="nav-item" data-section="library">Library</a>
         <a href="#" class="nav-item" data-section="community">Community</a>
+        <a href="#" class="nav-item" data-section="profile">Profile</a>
       </div>
       <div class="user-bar">
         <img id="top-avatar" src="" alt="User" class="user-avatar">
         <span id="top-name" class="user-name">YourName</span>
         <div class="user-dropdown">
-          <a href="#" class="dropdown-item">Profile</a>
-          <a href="#" class="dropdown-item">Friends</a>
-          <a href="#" class="dropdown-item">Settings</a>
+          <a href="#" class="dropdown-item" id="profile-link">Profile</a>
+          <a href="#" class="dropdown-item" id="achievements-link">Achievements</a>
+          <a href="#" class="dropdown-item" id="shop-link">Shop</a>
           <a href="#" class="dropdown-item" id="logout-btn">Logout</a>
         </div>
       </div>
@@ -102,7 +127,7 @@
         <div id="friends-list" class="friends-list"></div>
       </aside>
 
-      <!-- Right main area: Store, Library, or Chat -->
+      <!-- Right main area: Dynamic sections -->
       <main class="main-content">
         <!-- Store Section -->
         <section id="store-section" class="game-grid">
@@ -159,6 +184,45 @@
             </div>
           </div>
         </section>
+
+        <!-- Profile Section -->
+        <section id="profile-section" class="profile-area" style="display:none;">
+          <h2>Profile</h2>
+          <div class="profile-container">
+            <div class="profile-header">
+              <img id="profile-avatar" src="" alt="Profile Avatar" class="profile-avatar-large">
+              <div>
+                <span id="profile-name" class="profile-name"></span>
+                <span id="profile-coins" class="profile-coins"></span>
+              </div>
+            </div>
+            <div class="profile-tabs">
+              <button class="tab-active" data-tab="info">Info</button>
+              <button class="tab-btn" data-tab="achievements">Achievements</button>
+              <button class="tab-btn" data-tab="shop">Shop</button>
+            </div>
+            <div id="profile-content" style="margin-top:1rem;"></div>
+          </div>
+        </section>
+
+        <!-- Achievements Modal -->
+        <div id="achievements-modal" class="modal" style="display:none;">
+          <div class="modal-content">
+            <span class="modal-close">&times;</span>
+            <h3>Achievements</h3>
+            <div id="achievements-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:1rem;margin-top:1rem;"></div>
+          </div>
+        </div>
+
+        <!-- Shop Modal -->
+        <div id="shop-modal" class="modal" style="display:none;">
+          <div class="modal-content">
+            <span class="modal-close">&x;</span>
+            <h3>Cosmetic Shop</h3>
+            <div id="shop-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem;margin-top:1rem;"></div>
+            <div id="purchase-result" style="margin-top:1rem;font-size:0.8rem;"></div>
+          </div>
+        </div>
       </main>
     </div>
 

@@ -6,6 +6,8 @@
   --steam-text: #c9d1d9;
   --steam-muted: #6e7681;
   --bg: var(--steam-dark);
+  --success-green: #2ecc71;
+  --error-red: #e74c3c;
 }
 
 /* ==== Base ==== */
@@ -36,6 +38,7 @@ ul { list-style: none; }
 .login-links { margin-top: 1.5rem; text-align: center; }
 .login-links a { font-size: 0.82rem; color: var(--steam-muted); margin: 0 0.6rem; transition: color 0.2s; }
 .login-links a:hover { color: var(--steam-text); }
+#auth-error { margin-top: 1rem; color: #e74c3c; font-size: 0.8rem; display: none; }
 
 /* Loading Screen */
 .loading-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--steam-dark2); padding: 2.5rem; border-radius: 8px; text-align: center; width: 220px; box-shadow: 0 0 20px rgba(0,0,0,0.3); }
@@ -120,15 +123,60 @@ ul { list-style: none; }
 .chat-input-area button { padding: 0 1.2rem; background: var(--steam-accent); color: #fff; border: none; border-radius: 6px; cursor: pointer; font-size: 0.86rem; }
 
 /* ==========================
-   RESPONSIVE
+   PROFILE & PROGRESS SECTIONS
 ========================== */
+.profile-area { padding: 2rem 1rem; }
+.profile-container { max-width: 600px; margin: 0 auto; }
+.profile-header { display: flex; align-items: center; gap: 1rem; margin-bottom: 2rem; }
+.profile-avatar-large { width: 80px; height: 80px; border-radius: 50%; background: #fff; border: 2px solid var(--steam-accent); object-fit: cover; }
+.profile-name { font-size: 1.5rem; color: var(--steam-text); }
+.profile-coins { color: var(--steam-accent); font-weight: bold; margin-left: 0.5rem; }
+.profile-tabs { display: flex; margin-bottom: 1rem; }
+.profile-tabs button { padding: 0.5rem 1rem; background: #3a3f4a; color: var(--steam-text); border: none; border-radius: 5px; margin-right: 0.5rem; font-size: 0.85rem; cursor: pointer; transition: background 0.2s; }
+.profile-tabs button.tab-active { background: var(--steam-accent); color: #fff; }
+.profile-tabs button:hover { background: #6c80c0; }
+
+#profile-content { min-height: 200px; text-align: center; color: var(--steam-muted); }
+
+/* Achievements Grid */
+.achievements-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1rem; margin-top: 1rem; }
+.achievement-card { background: #3a3f4a; border-radius: 8px; padding: 1rem; text-align: center; transition: box-shadow 0.2s; }
+.achievement-card.completed { box-shadow: 0 0 15px var(--success-green); }
+.achievement-card h4 { font-size: 0.85rem; margin-bottom: 0.5rem; color: var(--steam-text); }
+.achievement-card p { font-size: 0.75rem; color: var(--steam-muted); }
+.achievement-card .status { font-size: 0.7rem; }
+.achievement-card.completed .status { color: var(--success-green); }
+.achievement-card.incomplete .status { color: var(--steam-muted); }
+
+/* Shop Grid */
+.shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 1rem; margin-top: 1rem; }
+.shop-item { background: #3a3f4a; border-radius: 8px; padding: 1rem; text-align: center; transition: box-shadow 0.2s; border: 2px solid #484d58; }
+.shop-item:hover { box-shadow: 0 0 20px var(--steam-accent); border-color: var(--steam-accent); }
+.shop-item img { width: 80px; height: 80px; object-fit: cover; margin-bottom: 0.5rem; border-radius: 5px; }
+.shop-item h4 { font-size: 0.85rem; margin-bottom: 0.3rem; color: var(--steam-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-item p { font-size: 0.75rem; color: var(--steam-accent); margin-bottom: 0.5rem; }
+.shop-item .price { font-size: 0.8rem; color: var(--steam-muted); }
+.shop-item .owned { color: var(--success-green); display: none; }
+.shop-item.owned .price { display: none; }
+.shop-item .buy-btn { width: 100%; padding: 0.5rem; background: var(--steam-accent); color: #fff; border: none; border-radius: 5px; font-size: 0.8rem; cursor: pointer; transition: background 0.2s; }
+.shop-item .buy-btn:hover { background: #6c80c0; }
+.shop-item.owned .buy-btn { background: #555; color: #aaa; cursor: default; }
+
+/* Modals */
+.modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 100; }
+.modal-content { background: var(--steam-dark2); padding: 2rem; border-radius: 8px; width: 90%; max-width: 400px; position: relative; }
+.modal-close { position: absolute; top: 0.5rem; right: 0.5rem; color: #8a9099; font-size: 1.5rem; cursor: pointer; }
+.modal-close:hover { color: var(--steam-text); }
+#purchase-result { margin-top: 1rem; font-size: 0.9rem; text-align: center; }
+
+/* Responsive */
 @media (max-width: 900px) {
   .main-container { flex-direction: column; }
   .sidebar { width: 100%; height: auto; border-right: none; border-bottom: 1px solid #484d58; }
   .chat-sidebar, .chat-main { float: none; width: 100%; height: auto; }
-  .chat-area { display: block; }
   .top-bar { flex-wrap: wrap; gap: 1rem; padding: 1rem; }
   .nav-links { margin-top: 1rem; }
+  .profile-area { padding: 1rem; }
 }
 
 @media (max-width: 500px) {
