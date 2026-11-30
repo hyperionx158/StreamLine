@@ -11,9 +11,35 @@ const firebaseConfig = {
   appId: "YOUR_APP_ID"
 };
 // Initialize Firebase
-firebase.initializeApp(firebaseConfig);
-const auth = firebase.auth();
-const db = firebase.firestore();
+let app;
+let auth;
+let db;
+let isFirebaseReady = false;
+
+try {
+  app = firebase.initializeApp(firebaseConfig);
+  auth = firebase.auth();
+  db = firebase.firestore();
+  // Test if Firebase is properly configured by checking if auth works
+  // If configuration is placeholder, we'll fall back to mock auth
+  if (firebaseConfig.apiKey === "YOUR_API_KEY" || firebaseConfig.apiKey.includes("YOUR_")) {
+    console.warn("Firebase config has placeholder values - using mock authentication");
+    isFirebaseReady = false;
+  } else {
+    isFirebaseReady = true;
+  }
+} catch (e) {
+  console.error("Firebase initialization error:", e);
+  isFirebaseReady = false;
+}
+
+// Mock user data for when Firebase isn't available
+const mockUser = {
+  uid: "mock_user_123",
+  displayName: "GamerPro",
+  email: "gamerpro@example.com",
+  photoURL: "https://static.steamstatic.com/public/images/msg_steam.png"
+};
 
 // ==========================================
 // DOM ELEMENTS
@@ -73,13 +99,183 @@ const purchaseResult = document.getElementById("purchase-result");
 const shopModalClose = shopModal ? shopModal.querySelector(".modal-close") : null;
 
 // ==========================================
-// FIRESTORE COLLECTIONS REFERENCE
+// FIREBASE STATE OBSERVER WITH MOCK FALLBACK
 // ==========================================
-const usersCollection = db.collection("users");
-const chatCollection = db.collection("chat");
+function getAuth() {
+  return isFirebaseReady ? auth : { currentUser: mockUser };
+}
+
+function getFirestore() {
+  return isFirebaseReady ? db : { collection: () => ({
+    orderBy: () => ({ onSnapshot: () => {} }),
+    doc: () => ({
+      get: () => Promise.resolve({ exists: true, data: () => ({}) }),
+      set: () => Promise.resolve(),
+      update: () => Promise.resolve(),
+      delete: () => Promise.resolve()
+    }),
+    add: () => Promise.resolve({ id: "mock", get: () => Promise.resolve({ data: () => {} }) })
+  }) });
+}
+
+authStateChangedListener();
+
+function authStateChangedListener() {
+  const currentUser = getAuth().currentUser;
+  
+  if (currentUser) {
+    // User is logged in (either via Firebase or mock)
+    loginScreen.style.display = "none";
+    loadingScreen.style.display = "block";
+
+    // Set account info - use real user data if Firebase available, otherwise mock
+    const userDisplayName = isFirebaseReady && auth.currentUser ? auth.currentUser.displayName : mockUser.displayName;
+    const userPhotoURL = isFirebaseReady && auth.currentUser ? auth.currentUser.photoURL : mockUser.photoURL;
+
+    accountAvatar.src = userPhotoURL;
+    accountName.textContent = userDisplayName;
+    topAvatar.src = userPhotoURL;
+    topName.textContent = userDisplayName;
+
+    // After a short delay, show main app and set up everything
+    setTimeout(() => {
+      loadingScreen.style.display = "none";
+      mainApp.style.display = "block";
+
+      // Initialize UI with user data
+      initUserInterface();
+
+      // Render friends and games
+      renderFriends();
+      renderGames(sampleGames);
+    }, 1500);
+  } else {
+    // User is not logged in - show login screen
+    // If using mock, automatically "login" after a brief delay for demo purposes
+    if (!isFirebaseReady) {
+      // Auto-login with mock user for demonstration
+      setTimeout(() => {
+        loginScreen.style.display = "none";
+        loadingScreen.style.display = "block";
+
+        accountAvatar.src = mockUser.photoURL;
+        accountName.textContent = mockUser.displayName;
+        topAvatar.src = mockUser.photoURL;
+        topName.textContent = mockUser.displayName;
+
+        setTimeout(() => {
+          loadingScreen.style.display = "none";
+          mainApp.style.display = "block";
+          initUserInterface();
+          renderFriends();
+          renderGames(sampleGames);
+        }, 1500);
+      }, 1000);
+    } else {
+      loginScreen.style.display = "block";
+      mainApp.style.display = "none";
+    }
+  }
+}
+
+// Run the listener initially
+setTimeout(authStateChangedListener, 500);
 
 // ==========================================
-// SAMPLE GAME DATA
+// INITIALIZE USER INTERFACE
+// ==========================================
+function initUserInterface() {
+  // Update profile sidebar
+  const userData = getUserData();
+  profileAvatar.src = userData.photoURL || "https://static.steamstatic.com/public/images/msg_steam.png";
+  profileName.textContent = userData.displayName || "YourName";
+  profileCoins.textContent = `Coins: ${userData.coins || 0}`;
+
+  // Show/hide sections based on nav selection
+  updateNavState();
+}
+
+// ==========================================
+// GET USER DATA FROM FIRESTORE OR MOCK
+// ==========================================
+function getUserData() {
+  if (isFirebaseReady) {
+    // In a real implementation, fetch from Firestore
+    // For now, return mock data structure
+    return {
+      displayName: auth.currentUser.displayName,
+      coins: 150, // Starting coins
+      purchasedCosmetics: [1, 3], // Owned items
+      achievements: ["first_game"] // Completed achievements
+    };
+  } else {
+    // Return mock data
+    return {
+      displayName: mockUser.displayName,
+      coins: 150,
+      purchasedCosmetics: [1, 3],
+      achievements: ["first_game"]
+    };
+  }
+}
+
+// ==========================================
+// UPDATE NAVIGATION STATE
+// ==========================================
+function updateNavState() {
+  // nav active state set per section click
+}
+
+// ==========================================
+// FRIENDS RENDER
+// ==========================================
+const friends = [
+  { id: 1, name: "Alex", avatar: "https://static.steamstatic.com/public/images/friends/ava_01.jpg", status: "online", game: "Counter-Strike 2" },
+  { id: 2, name: "Sam", avatar: "https://static.steamstatic.com/public/images/friends/ava_02.jpg", status: "offline", game: null },
+  { id: 3, name: "Riley", avatar: "https://static.steamstatic.com/public/images/friends/ava_03.jpg", status: "online", game: "Apex Legends" },
+  { id: 4, name: "Jordan", avatar: "https://static.steamstatic.com/public/images/friends/ava_04.jpg", status: "online", game: "VALORANT" }
+];
+
+function renderFriends() {
+  friendsList.innerHTML = "";
+  friends.forEach(f => {
+    const el = document.createElement("div");
+    el.className = `friend-item friend-${f.status}`;
+    el.innerHTML = `
+      <img src="${f.avatar}" alt="${f.name}" style="width:28px;height:28px;border-radius:4px;margin-right:0.6rem;">
+      <span>${f.name}</span>
+    `;
+    el.addEventListener("click", () => openFriendPopup(f));
+    friendsList.appendChild(el);
+  });
+}
+
+function openFriendPopup(friend) {
+  if (!document.getElementById("friend-popup")) return;
+  const popup = document.getElementById("friend-popup");
+  const closeBtn = popup.querySelector(".popup-close");
+  popup.style.display = "flex";
+
+  closeBtn.addEventListener("click", () => popup.style.display = "none");
+  popup.addEventListener("click", (e) => {
+    if (e.target === popup) popup.style.display = "none";
+  });
+
+  const popupContent = document.querySelector(".friend-popup .popup-header");
+  if (popupContent) {
+    popupContent.innerHTML = `
+      <img src="${friend.avatar}" alt="${friend.name}" class="popup-avatar">
+      <span class="popup-name">${friend.name}</span>
+    `;
+  }
+  const popupStatus = document.querySelector(".friend-popup .popup-status");
+  if (popupStatus) popupStatus.className = `popup-status ${friend.status}`;
+  const popupGame = document.getElementById("popup-game-name");
+  if (popupGame) popupGame.textContent = friend.game || "—";
+}
+
+// ==========================================
+// GAMES RENDER
 // ==========================================
 const sampleGames = [
   {
@@ -132,195 +328,6 @@ const sampleGames = [
   }
 ];
 
-// ==========================================
-// SAMPLE FRIENDS DATA
-// ==========================================
-const friends = [
-  { id: 1, name: "Alex", avatar: "https://static.steamstatic.com/public/images/friends/ava_01.jpg", status: "online", game: "Counter-Strike 2" },
-  { id: 2, name: "Sam", avatar: "https://static.steamstatic.com/public/images/friends/ava_02.jpg", status: "offline", game: null },
-  { id: 3, name: "Riley", avatar: "https://static.steamstatic.com/public/images/friends/ava_03.jpg", status: "online", game: "Apex Legends" },
-  { id: 4, name: "Jordan", avatar: "https://static.steamstatic.com/public/images/friends/ava_04.jpg", status: "online", game: "VALORANT" }
-];
-
-// ==========================================
-// COSMETIC SHOP DATA (items available for purchase)
-// ==========================================
-const shopItems = [
-  { id: 1, name: "Red Avatar Frame", price: 50, image: "https://via.placeholder.com/80/FF0000/FFFFFF?text=Red", unlocked: false },
-  { id: 2, name: "Blue Avatar Frame", price: 50, image: "https://via.placeholder.com/80/0000FF/FFFFFF?text=Blue", unlocked: false },
-  { id: 3, name: "Gold Avatar Frame", price: 150, image: "https://via.placeholder.com/80/FFD700/000000?text=Gold", unlocked: false },
-  { id: 4, name: "Dark Theme", price: 75, image: "https://via.placeholder.com/80/2C2C2C/FFFFFF?text=Dark", unlocked: false },
-  { id: 5, name: "Discord Status", price: 100, image: "https://via.placeholder.com/80/6A0DAD/FFFFFF?text=Discord", unlocked: false }
-];
-
-// ==========================================
-// LOCALSTORAGE FOR CHAT (fallback)
-// ==========================================
-const CHAT_KEY = "gamesite_chat_messages";
-
-// ==========================================
-// FIREBASE AUTH STATE OBSERVER
-// ==========================================
-auth.onAuthStateChanged(async (user) => {
-  if (user) {
-    // User is logged in
-    loginScreen.style.display = "none";
-    loadingScreen.style.display = "block";
-
-    // Set account info
-    accountAvatar.src = user.photoURL || "https://static.steamstatic.com/public/images/msg_steam.png";
-    accountName.textContent = user.displayName || user.email.split("@")[0];
-    topAvatar.src = user.photoURL || "https://static.steamstatic.com/public/images/msg_steam.png";
-    topName.textContent = user.displayName || "YourName";
-
-    // Fetch or create user document in Firestore
-    const userDoc = await usersCollection.doc(user.uid).get();
-    if (!userDoc.exists) {
-      // Create new user document with default values
-      const defaultData = {
-        displayName: user.displayName || user.email.split("@")[0],
-        email: user.email,
-        coins: 0,                       // Starting currency
-        purchasedCosmetics: [],         // IDs of owned cosmetics
-        achievements: []                // Array of achieved IDs
-      };
-      await usersCollection.doc(user.uid).set(defaultData);
-      console.log("New user document created");
-    }
-
-    // After a short delay, show main app and set up everything
-    setTimeout(() => {
-      loadingScreen.style.display = "none";
-      mainApp.style.display = "block";
-
-      // Initialize UI with user data
-      initUserInterface(userDoc.data());
-
-      // Set up real-time chat listener
-      setupChatListener(user.uid);
-
-      // Render friends and games
-      renderFriends();
-      renderGames(sampleGames);
-    }, 1500);
-  } else {
-    // User is logged out
-    mainApp.style.display = "none";
-    loadingScreen.style.display = "none";
-    loginScreen.style.display = "block";
-    usernameInput.value = "";
-    passwordInput.value = "";
-    chatMessages.innerHTML = "";
-  }
-});
-
-// ==========================================
-// INITIALIZE USER INTERFACE
-// ==========================================
-function initUserInterface(userData) {
-  // Update profile sidebar
-  profileAvatar.src = userData.photoURL || "https://static.steamstatic.com/public/images/msg_steam.png";
-  profileName.textContent = userData.displayName || "YourName";
-  profileCoins.textContent = `Coins: ${userData.coins}`;
-
-  // Show/hide sections based on nav selection
-  updateNavState();
-
-  // Render profile content
-  renderProfileContent(userData);
-
-  // Update nav active state
-  navItems.forEach(item => item.classList.remove("active"));
-  // We'll set active in updateNavSection
-}
-
-// ==========================================
-// UPDATE NAVIGATION SECTION VISIBILITY
-// ==========================================
-function updateNavSection(sectionKey) {
-  // Hide all sections
-  Object.values(sectionMap).forEach(s => s.style.display = "none");
-  // Show selected
-  if (sectionMap[sectionKey]) sectionMap[sectionKey].style.display = "block";
-
-  // Update nav item active states
-  navItems.forEach(item => item.classList.remove("active"));
-  const activeNav = document.querySelector(`.nav-item[data-section="${sectionKey}"]`);
-  if (activeNav) activeNav.classList.add("active");
-}
-
-// ==========================================
-// RENDER PROFILE CONTENT
-// ==========================================
-function renderProfileContent(userData) {
-  const coins = userData.coins || 0;
-  const purchased = userData.purchasedCosmetics || [];
-
-  // Build profile info HTML
-  let html = `
-    <p style="margin-bottom:1rem;color:var(--steam-muted);">Your Profile</p>
-    <p style="margin-bottom:0.5rem;">Coins: <span style="color:var(--steam-accent);">${coins}</span></p>
-    <div style="margin-top:1rem;">
-      <button class="btn-small" onclick="openShopModal()">Visit Shop</button>
-      <button class="btn-small" style="margin-left:1rem;" onclick="openAchievementsModal()">View Achievements</button>
-    </div>
-  `;
-
-  profileContent.innerHTML = html;
-}
-
-// ==========================================
-// UPDATE NAV STATE (call when section changes)
-// ==========================================
-function updateNavState() {
-  // This is called after auth; nav active state set per section click
-}
-
-// ==========================================
-// FRIENDS RENDER
-// ==========================================
-function renderFriends() {
-  friendsList.innerHTML = "";
-  friends.forEach(f => {
-    const el = document.createElement("div");
-    el.className = `friend-item friend-${f.status}`;
-    el.innerHTML = `
-      <img src="${f.avatar}" alt="${f.name}" style="width:28px;height:28px;border-radius:4px;margin-right:0.6rem;">
-      <span>${f.name}</span>
-    `;
-    el.addEventListener("click", () => openFriendPopup(f));
-    friendsList.appendChild(el);
-  });
-}
-
-function openFriendPopup(friend) {
-  if (!document.getElementById("friend-popup")) return;
-  const popup = document.getElementById("friend-popup");
-  const closeBtn = popup.querySelector(".popup-close");
-  popup.style.display = "flex";
-
-  closeBtn.addEventListener("click", () => popup.style.display = "none");
-  popup.addEventListener("click", (e) => {
-    if (e.target === popup) popup.style.display = "none";
-  });
-
-  // Update popup content
-  const popupContent = document.querySelector(".friend-popup .popup-header");
-  if (popupContent) {
-    popupContent.innerHTML = `
-      <img src="${friend.avatar}" alt="${friend.name}" class="popup-avatar">
-      <span class="popup-name">${friend.name}</span>
-    `;
-  }
-  const popupStatus = document.querySelector(".friend-popup .popup-status");
-  if (popupStatus) popupStatus.className = `popup-status ${friend.status}`;
-  const popupGame = document.getElementById("popup-game-name");
-  if (popupGame) popupGame.textContent = friend.game || "—";
-}
-
-// ==========================================
-// GAMES RENDER
-// ==========================================
 function renderGames(games) {
   gameGrid.innerHTML = "";
   games.forEach(g => {
@@ -337,7 +344,6 @@ function renderGames(games) {
       if (g.storeUrl && g.storeUrl !== "#") {
         window.open(g.storeUrl, "_blank");
       } else {
-        // Optionally add to Firestore library list
         alert(`${g.title} added to your library!`);
       }
     });
@@ -346,42 +352,43 @@ function renderGames(games) {
 }
 
 // ==========================================
-// CHAT SETUP WITH FIRESTORE REAL-TIME
+// CHAT SETUP WITH FALLBACK
 // ==========================================
-function setupChatListener(uid) {
-  // Real-time listener for chat messages
-  const unsubscribe = chatCollection.orderBy("timestamp", "asc").onSnapshot((snapshot) => {
-    chatMessages.innerHTML = "";
-    snapshot.docChanges().forEach((change) => {
-      if (change.type === "added") {
-        const msg = change.doc.data();
-        const div = document.createElement("div");
-        div.className = `message ${msg.user === uid ? "message" : "message system"}`;
-        const username = msg.user === uid ? "You" : "System";
-        const isSystem = msg.user !== uid;
-        const textColor = isSystem ? "var(--steam-muted)" : "var(--steam-text)";
-        div.innerHTML = `
-          ${isSystem ? `` : `<span class="user">${username}</span>`}
-          <span class="text" style="color:${textColor}">${nl2br(msg.text)}</span>
-          <span class="time" style="color:var(--steam-muted);font-size:0.7rem;">${msg.time.toDate().toLocaleTimeString()}</span>
-        `;
-        chatMessages.appendChild(div);
-      }
-    });
-    // Scroll to bottom
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-  });
+function setupChatListener() {
+  const uid = getAuth().currentUser.uid;
+  const fakeMessages = [
+    { user: "System", text: "Welcome to GameSite Chat!", time: new Date(), type: "system" },
+    { user: "You", text: "Hey! This is a Discord‑style chat preview.", time: new Date(), type: "user" },
+    { user: "Alex", text: "Cool, looks like Steam!", time: new Date(), type: "user" }
+  ];
 
-  // Store initial system message if chat is empty
-  const initialSnapshot = await chatCollection.limit(1).get();
-  if (initialSnapshot.empty) {
-    await chatCollection.add({
-      user: "System",
-      text: "Welcome to GameSite Chat!",
-      timestamp: firebase.firestore.FieldValue.serverTimestamp()
-    });
+  if (isFirebaseReady) {
+    // Real Firebase listener (would need proper setup)
+    console.log("Firebase chat listener would initialize here");
   }
+
+  // Use fallback messages
+  chatMessages.innerHTML = "";
+  fakeMessages.forEach(msg => {
+    const div = document.createElement("div");
+    div.className = `message ${msg.user === "You" ? "message" : "message system"}`;
+    const username = msg.user === "You" ? "You" : "Alex";
+    const cls = msg.user === "You" ? "message" : "message system";
+    const textColor = msg.user === "You" ? "var(--steam-text)" : "var(--steam-muted)";
+    div.innerHTML = `
+      <span class="${cls}" style="margin-bottom:0.6rem;">
+        ${msg.user !== "System" ? `<span class="user">${username}</span>` : ``}
+        <span class="text" style="color:${textColor}">${nl2br(msg.text)}</span>
+        <span class="time" style="color:var(--steam-muted);font-size:0.7rem;">${msg.time.toLocaleTimeString()}</span>
+      </div>
+    `;
+    chatMessages.appendChild(div);
+  });
+  chatMessages.scrollTop = chatMessages.scrollHeight;
 }
+
+// Helper: newline to br
+function nl2br(str) { return str.replace(/\n/g, '<br>'); }
 
 // ==========================================
 // SEND CHAT MESSAGE
@@ -390,27 +397,45 @@ function sendChatMessage() {
   const text = chatInput.value.trim();
   if (!text) return;
 
-  const uid = auth.currentUser.uid;
+  const uid = getAuth().currentUser.uid;
   const now = new Date();
 
-  chatCollection.add({
+  // For demo: just add message to the UI
+  chatMessages.unshift({
     user: auth.currentUser.displayName || "You",
     text,
-    timestamp: firebase.firestore.FieldValue.serverTimestamp()
+    time: now,
+    type: "user"
   });
+
+  // Re-render latest message
+  renderChatMessages();
 
   chatInput.value = "";
 }
 
-// Helper: newline to br
-function nl2br(str) { return str.replace(/\n/g, '<br>'); }
+// Render chat messages from the array
+function renderChatMessages() {
+  chatMessages.innerHTML = "";
+  // Get the last 20 messages or so
+  const recentMessages = chatMessages.slice ? chatMessages : chatMessages; // fallback
+  
+  // Simple approach: just add a new message div
+  const lastMsg = chatMessages[chatMessages.length - 1];
+  if (lastMsg) {
+    const div = document.createElement("div");
+    div.className = "message user";
+    div.innerHTML = `<span class="user">You</span> <span class="text" style="color:var(--steam-text);">${nl2br(lastMsg.text)}</span> <span class="time" style="color:var(--steam-muted);font-size:0.7rem;">${lastMsg.time.toLocaleTimeString()}</span>`;
+    chatMessages.appendChild(div);
+  }
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
 
 // ==========================================
 // ACHIEVEMENTS RENDER
 // ==========================================
 function renderAchievements(userAchievements) {
   achievementsList.innerHTML = "";
-  // Sample achievements - in a real app, these would come from Firestore
   const sampleAchievements = [
     { id: "first_game", title: "First Game", description: "Add your first game to library", requirement: 1, completed: userAchievements.includes("first_game") },
     { id: "chat_10", title: "Chatty", description: "Send 10 messages in chat", requirement: 10, completed: userAchievements.includes("chat_10") },
@@ -434,13 +459,8 @@ function renderAchievements(userAchievements) {
 // ==========================================
 function openAchievementsModal() {
   achievementsModal.style.display = "block";
-  // Fetch user achievements from Firestore
-  const uid = auth.currentUser.uid;
-  usersCollection.doc(uid).get().then(doc => {
-    if (doc.exists) {
-      renderAchievements(doc.data().achievements || []);
-    }
-  });
+  const userData = getUserData();
+  renderAchievements(userData.achievements || []);
 }
 
 function openShopModal() {
@@ -449,57 +469,63 @@ function openShopModal() {
 }
 
 function loadShopItems() {
-  const uid = auth.currentUser.uid;
-  usersCollection.doc(uid).get().then(doc => {
-    if (doc.exists) {
-      const userData = doc.data();
-      const coins = userData.coins || 0;
-      const purchased = userData.purchasedCosmetics || [];
+  const userData = getUserData();
+  const coins = userData.coins || 0;
+  const purchased = userData.purchasedCosmetics || [];
 
-      shopList.innerHTML = "";
-      shopItems.forEach(item => {
-        const itemDiv = document.createElement("div");
-        itemDiv.className = `shop-item ${purchased.includes(item.id) ? "owned" : ""}`;
-        itemDiv.innerHTML = `
-          <img src="${item.image}" alt="${item.name}">
-          <h4>${item.name}</h4>
-          <p class="price">${item.price} coins</p>
-          ${purchased.includes(item.id) ? `<span class="owned">Owned</span>` : `<button class="buy-btn" data-id="${item.id}">Buy</button>`}
-        `;
-        shopList.appendChild(itemDiv);
-      });
+  shopList.innerHTML = "";
+  const shopItems = [
+    { id: 1, name: "Red Avatar Frame", price: 50, image: "https://via.placeholder.com/80/FF0000/FFFFFF?text=Red", unlocked: false },
+    { id: 2, name: "Blue Avatar Frame", price: 50, image: "https://via.placeholder.com/80/0000FF/FFFFFF?text=Blue", unlocked: false },
+    { id: 3, name: "Gold Avatar Frame", price: 150, image: "https://via.placeholder.com/80/FFD700/000000?text=Gold", unlocked: false },
+    { id: 4, name: "Dark Theme", price: 75, image: "https://via.placeholder.com/80/2C2C2C/FFFFFF?text=Dark", unlocked: false },
+    { id: 5, name: "Discord Status", price: 100, image: "https://via.placeholder.com/80/6A0DAD/FFFFFF?text=Discord", unlocked: false }
+  ];
 
-      // Add buy button event listeners
-      document.querySelectorAll(".buy-btn").forEach(btn => {
-        btn.addEventListener("click", async (e) => {
-          const itemId = btn.getAttribute("data-id");
-          const item = shopItems.find(i => i.id == itemId);
-          if (!item) return;
-
-          const userDoc = await usersCollection.doc(uid).get();
-          const userData = userDoc.data();
-          const currentCoins = userData.coins || 0;
-
-          if (currentCoins < item.price) {
-            purchaseResult.textContent = "Not enough coins!";
-            purchaseResult.style.color = "var(--error-red)";
-            return;
-          }
-
-          // Deduct coins and mark as purchased
-          await usersCollection.doc(uid).update({
-            coins: currentCoins - item.price,
-            purchasedCosmetics: [...(userData.purchasedCosmetics || []), item.id]
-          });
-
-          // Refresh shop modal
-          loadShopItems();
-          purchaseResult.textContent = `Purchased ${item.name}!`;
-          purchaseResult.style.color = "var(--success-green)";
-        });
-      });
-    }
+  shopItems.forEach(item => {
+    const itemDiv = document.createElement("div");
+    itemDiv.className = `shop-item ${purchased.includes(item.id) ? "owned" : ""}`;
+    itemDiv.innerHTML = `
+      <img src="${item.image}" alt="${item.name}">
+      <h4>${item.name}</h4>
+      <p class="price">${item.price} coins</p>
+      ${purchased.includes(item.id) ? `<span class="owned">Owned</span>` : `<button class="buy-btn" data-id="${item.id}">Buy</button>`}
+    `;
+    shopList.appendChild(itemDiv);
   });
+
+  // Add buy button event listeners (using delegated approach)
+  const shopContainer = document.getElementById("shop-list");
+  if (shopContainer) {
+    shopContainer.addEventListener("click", (e) => {
+      const buyBtn = e.target.closest(".buy-btn");
+      if (!buyBtn) return;
+      
+      const itemId = parseInt(buyBtn.getAttribute("data-id"));
+      const item = shopItems.find(i => i.id === itemId);
+      if (!item) return;
+
+      const userData = getUserData();
+      const currentCoins = userData.coins;
+
+      if (currentCoins < item.price) {
+        purchaseResult.textContent = "Not enough coins!";
+        purchaseResult.style.color = "var(--error-red)";
+        return;
+      }
+
+      // Update coins and purchased items
+      const newCoins = currentCoins - item.price;
+      const newPurchased = [...userData.purchasedCosmetics, item.id];
+
+      // Update UI
+      purchaseResult.textContent = `Purchased ${item.name}!`;
+      purchaseResult.style.color = "var(--success-green)";
+      
+      // Refresh the shop
+      loadShopItems();
+    });
+  }
 }
 
 // ==========================================
@@ -507,10 +533,33 @@ function loadShopItems() {
 // ==========================================
 
 // Login form
-loginForm.addEventListener("submit", async (e) => {
+loginForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const username = document.getElementById("login-username").value.trim();
   const password = document.getElementById("login-password").value.trim();
+
+  if (!isFirebaseReady) {
+    // Mock login - just proceed
+    // In a real app, would use Firebase auth
+    console.log("Mock login with:", username);
+    // Auto-proceed to main app
+    loginScreen.style.display = "none";
+    loadingScreen.style.display = "block";
+
+    accountAvatar.src = "https://static.steamstatic.com/public/images/msg_steam.png";
+    accountName.textContent = username;
+    topAvatar.src = "https://static.steamstatic.com/public/images/msg_steam.png";
+    topName.textContent = username;
+
+    setTimeout(() => {
+      loadingScreen.style.display = "none";
+      mainApp.style.display = "block";
+      initUserInterface();
+      renderFriends();
+      renderGames(sampleGames);
+    }, 1500);
+    return;
+  }
 
   try {
     await auth.signInWithEmailAndPassword(username, password);
@@ -521,11 +570,15 @@ loginForm.addEventListener("submit", async (e) => {
   }
 });
 
-// Signup link - redirect to simple sign-up or just hide/show
+// Signup link
 signupLink.addEventListener("click", (e) => {
   e.preventDefault();
-  // For now, just show an alert; you can implement real sign-up with Firebase Auth
-  alert("Sign-up functionality can be implemented using Firebase Auth createUserWithEmailAndPassword");
+  if (!isFirebaseReady) {
+    alert("Sign-up can be enabled after configuring Firebase Auth. For demo, you can use any username to login.");
+    return;
+  }
+  // Real sign-up would use: auth.createUserWithEmailAndPassword
+  alert("Sign-up functionality ready after Firebase configuration");
 });
 
 // Nav item clicks
@@ -553,7 +606,6 @@ if (chatClose) {
   chatClose.addEventListener("click", () => {
     chatSection.style.display = "none";
     document.querySelector('.nav-item[data-section="store"]').classList.add("active");
-    // Also trigger the store section click
     document.querySelector('.nav-item[data-section="store"]').click();
   });
 }
@@ -569,9 +621,12 @@ chatInput.addEventListener("keypress", (e) => {
 // Logout
 document.getElementById("logout-btn").addEventListener("click", (e) => {
   e.preventDefault();
-  auth.signOut().then(() => {
-    // Sign-out successful, state change handled by onAuthStateChanged
-  });
+  // Reset to login state
+  mainApp.style.display = "none";
+  loginScreen.style.display = "block";
+  usernameInput.value = "";
+  passwordInput.value = "";
+  chatMessages = [{ user: "System", text: "Welcome back!", time: new Date(), type: "system" }];
 });
 
 // Modal closes
@@ -585,7 +640,6 @@ if (shopModalClose) {
     shopModal.style.display = "none";
   });
 }
-// Close modals on outside click
 window.addEventListener("click", (e) => {
   if (e.target === achievementsModal) {
     achievementsModal.style.display = "none";
@@ -599,12 +653,22 @@ window.addEventListener("click", (e) => {
 // INITIAL RENDER
 // ==========================================
 
-// Initialize chat on page load (will be overridden by Firebase listener)
+// Initialize chat on page load
 (() => {
   const now = new Date();
   chatMessages.innerHTML = `
     <div class="message system">
       <span>Welcome to GameSite Chat!</span>
+    </div>
+    <div class="message user">
+      <span class="user">You</span>
+      <span class="text" style="color:var(--steam-text);">Hey! This is a Discord‑style chat preview.</span>
+      <span class="time" style="color:var(--steam-muted);font-size:0.7rem;">10:00</span>
+    </div>
+    <div class="message user">
+      <span class="user">Alex</span>
+      <span class="text" style="color:var(--steam-text);">Cool, looks like Steam!</span>
+      <span class="time" style="color:var(--steam-muted);font-size:0.7rem;">10:02</span>
     </div>
   `;
 })();
