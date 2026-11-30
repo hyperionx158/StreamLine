@@ -87,6 +87,8 @@ const forgotPasswordForm = document.getElementById("forgot-password-form");
 
 const authError = document.getElementById("auth-error");
 
+// signup link - show signup form\nconst signupLink = document.querySelector(".signup-link");\nif (signupLink) {\n  signupLink.addEventListener("click", (e) => {\n    e.preventDefault();\n    showSignupForm();\n  })\n
+
 // Form elements - Login
 const loginUsername = document.getElementById("login-username");
 const loginPassword = document.getElementById("login-password");
