@@ -1,7 +1,6 @@
 // ==========================================
-// FIREBASE CONFIGURATION
+// FIREBASE CONFIGURATION (REAL - from user)
 // ==========================================
-// REAL FIREBASE CONFIG (do not change - provided by user)
 const firebaseConfig = {
   apiKey: "AIzaSyAM6Pq6AC428sR5S73OE3M08g3iLhMb2K0",
   authDomain: "gamesite-hyperion158.firebaseapp.com",
@@ -23,19 +22,13 @@ try {
   auth = firebase.auth();
   db = firebase.firestore();
   
-  // Auto-detect: if config has placeholder values, use mock mode
-  if (firebaseConfig.apiKey === "YOUR_API_KEY" || 
-      firebaseConfig.authDomain.includes("YOUR_PROJECT_ID") ||
-      firebaseConfig.projectId === "YOUR_PROJECT_ID") {
-    console.warn("⚠️ Firebase config has placeholder values - running in MOCK mode");
-    console.warn("   To enable real Firebase auth, replace the firebaseConfig object with your actual config");
-    console.warn("   1. Go to console.firebase.google.com");
-    console.warn("   2. Create a project and enable Email/Password auth");
-    console.warn("   3. Copy your config and replace the placeholders above");
-    isFirebaseReady = false;
-  } else {
-    console.log("✅ Real Firebase mode initialized");
+  // Auto-detect: if config has real values, use Firebase; otherwise mock mode
+  if (firebaseConfig.apiKey && !firebaseConfig.apiKey.includes("YOUR_")) {
+    console.log("✅ Real Firebase config detected - will use Firebase Auth");
     isFirebaseReady = true;
+  } else {
+    console.warn("⚠️ Using mock authentication mode");
+    isFirebaseReady = false;
   }
 } catch (e) {
   console.error("❌ Firebase initialization error:", e);
@@ -43,53 +36,51 @@ try {
 }
 
 // ==========================================
-// MOCK USER DATA (for when Firebase isn't configured)
+// MOCK USER DATA (for when Firebase isn't available)
 // ==========================================
 const mockUsers = {
-  // Stores mock users in memory for demo purposes
   users: new Map(),
   nextId: 1
 };
 
-// Helper: create a mock user
 function createMockUser(username, password) {
   const id = `mock_${mockUsers.nextId++}`;
-  mockUsers.users.set(id, { username, password }); // In real app, hash password!
+  mockUsers.users.set(id, { username, password });
   return { id, username };
 }
 
-// Helper: get mock user
-function getMockUser(uid) {
-  return mockUsers.users.get(uid) || null;
-}
-
 // ==========================================
-// DOM ELEMENTS
+// DOM ELEMENTS - AUTH SCREEN
 // ==========================================
 const loginScreen = document.getElementById("login-screen");
 const loadingScreen = document.getElementById("loading-screen");
 const mainApp = document.getElementById("main-app");
 
 const loginForm = document.getElementById("login-form");
-const signupForm = document.getElementById("signup-form"); // NEW
-const signupLink = document.getElementById("signup-link");
+const signupForm = document.getElementById("signup-form");
+const forgotPasswordForm = document.getElementById("forgot-password-form");
+
 const authError = document.getElementById("auth-error");
 
-const accountAvatar = document.getElementById("account-avatar");
-const accountName = document.getElementById("account-name");
-const topAvatar = document.getElementById("top-avatar");
-const topName = document.getElementById("top-name");
+// Form elements - Login
+const loginUsername = document.getElementById("login-username");
+const loginPassword = document.getElementById("login-password");
 
-// NEW: Signup form elements
+// Form elements - Signup
 const signupUsername = document.getElementById("signup-username");
 const signupEmail = document.getElementById("signup-email");
 const signupPassword = document.getElementById("signup-password");
 
-// NEW: Forgot password form elements
-const forgotPasswordScreen = document.getElementById("forgot-password-screen");
-const forgotUsername = document.getElementById("forgot-username");
-const forgotPasswordBtn = document.getElementById("forgot-password-btn");
-const backToLoginLink = document.getElementById("back-to-login-nav");
+// Form elements - Forgot Password
+const forgotIdentifier = document.getElementById("forgot-identifier");
+
+// ==========================================
+// DOM ELEMENTS - MAIN APP
+// ==========================================
+const accountAvatar = document.getElementById("account-avatar");
+const accountName = document.getElementById("account-name");
+const topAvatar = document.getElementById("top-avatar");
+const topName = document.getElementById("top-name");
 
 // Nav links
 const navItems = document.querySelectorAll(".nav-item");
@@ -136,14 +127,14 @@ const shopModalClose = shopModal ? shopModal.querySelector(".modal-close") : nul
 const playtimeDisplay = document.getElementById("playtime-display");
 
 // ==========================================
-// FIRESTORE COLLECTIONS REFERENCE
+// FIRESTORE COLLECTIONS
 // ==========================================
 const usersCollection = db.collection("users");
-const passwordResetRequestsCollection = db.collection("passwordResetRequests"); // NEW: for admin notifications
+const passwordResetRequestsCollection = db.collection("passwordResetRequests");
 const chatCollection = db.collection("chat");
 
 // ==========================================
-// FIREBASE AUTH STATE OBSERVER
+// AUTH STATE OBSERVER
 // ==========================================
 authStateChangedListener();
 
@@ -151,11 +142,9 @@ function authStateChangedListener() {
   const currentUser = isFirebaseReady ? auth.currentUser : getMockUser("mock_current");
   
   if (currentUser) {
-    // User is logged in
     loginScreen.style.display = "none";
     loadingScreen.style.display = "block";
 
-    // Set account info
     const userDisplayName = isFirebaseReady ? auth.currentUser.displayName : mockUsers.users.get("mock_current")?.username || "Gamer";
     const userPhotoURL = isFirebaseReady ? auth.currentUser.photoURL : "https://static.steamstatic.com/public/images/msg_steam.png";
 
@@ -164,24 +153,19 @@ function authStateChangedListener() {
     topAvatar.src = userPhotoURL;
     topName.textContent = userDisplayName;
 
-    // Hide loading, show main app after a brief delay
     setTimeout(() => {
       loadingScreen.style.display = "none";
       mainApp.style.display = "block";
-
-      // Initialize UI
       initUserInterface();
-
-      // Render friends and games
       renderFriends();
       renderGames(sampleGames);
     }, 1500);
   } else {
-    // User is not logged in
+    // Show login screen - auto-show login form by default
+    showLoginForm();
     if (!isFirebaseReady) {
       // Auto-login with mock user for demonstration
       setTimeout(() => {
-        // Create mock user if doesn't exist
         if (!mockUsers.users.has("mock_current")) {
           createMockUser("DemoUser", "demo123");
         }
@@ -207,91 +191,33 @@ function authStateChangedListener() {
     }
   }
 }
-
-// Run listener after a short delay
 setTimeout(authStateChangedListener, 500);
 
 // ==========================================
-// INITIALIZE USER INTERFACE
+// FORM TOGGLE FUNCTIONS
 // ==========================================
-function initUserInterface() {
-  const userData = getUserData();
-  profileAvatar.src = userData.photoURL || "https://static.steamstatic.com/public/images/msg_steam.png";
-  profileName.textContent = userData.displayName || "YourName";
-  profileCoins.textContent = `Coins: ${userData.coins || 0}`;
 
-  updateNavState();
-  renderProfileContent(userData);
-  loadShopItems();
-  renderAchievements(userData.achievements || []);
+// Show login form (hide signup and forgot password)
+function showLoginForm() {
+  loginForm.style.display = "block";
+  signupForm.style.display = "none";
+  forgotPasswordForm.style.display = "none";
+  authError.style.display = "none";
+  loginUsername.focus();
 }
 
-// ==========================================
-// GET USER DATA FROM FIRESTORE OR MOCK/LOCALSTORAGE
-// ==========================================
-function getUserData() {
-  if (isFirebaseReady) {
-    return usersCollection.doc(auth.currentUser.uid).get()
-      .then(doc => {
-        if (doc.exists) {
-          return {
-            displayName: doc.data().displayName,
-            coins: doc.data().coins,
-            purchasedCosmetics: doc.data().purchasedCosmetics || [],
-            achievements: doc.data().achievements || [],
-            playTime: doc.data().playTime || 0,
-            photoURL: auth.currentUser.photoURL
-          };
-        } else {
-          // Create default user document
-          return usersCollection.doc(auth.currentUser.uid).set({
-            displayName: auth.currentUser.displayName,
-            coins: 150, // starting coins
-            purchasedCosmetics: [],
-            achievements: [],
-            playTime: 0
-          }).then(() => ({
-            displayName: auth.currentUser.displayName,
-            coins: 150,
-            purchasedCosmetics: [],
-            achievements: [],
-            playTime: 0,
-            photoURL: auth.currentUser.photoURL
-          }));
-        }
-      })
-      .catch(err => {
-        console.error("Error getting user data:", err);
-        // Fallback to localStorage
-        const ls = JSON.parse(localStorage.getItem("userData") || "{}");
-        return {
-          displayName: ls.displayName,
-          coins: ls.coins || 150,
-          purchasedCosmetics: ls.purchasedCosmetics || [],
-          achievements: ls.achievements || [],
-          playTime: ls.playTime || 0,
-          photoURL: ls.photoURL
-        };
-      });
-  } else {
-    // Mock mode - return mock data
-    const mockUser = mockUsers.users.get("mock_current") || { username: "DemoUser", password: "demo123" };
-    return Promise.resolve({
-      displayName: mockUser.username,
-      coins: 150,
-      purchasedCosmetics: [],
-      achievements: [],
-      playTime: 0,
-      photoURL: "https://static.steamstatic.com/public/images/msg_steam.png"
-    });
-  }
+// Show signup form (hide login and forgot password)
+function showSignupForm() {
+  loginForm.style.display = "none";
+  signupForm.style.display = "block";
+  forgotPasswordForm.style.display = "none";
 }
 
-// ==========================================
-// UPDATE NAVIGATION STATE
-// ==========================================
-function updateNavState() {
-  // nav active state set per section click
+// Show forgot password form (hide login and signup)
+function showForgotPasswordForm() {
+  loginForm.style.display = "none";
+  signupForm.style.display = "none";
+  forgotPasswordForm.style.display = "block";
 }
 
 // ==========================================
@@ -300,8 +226,8 @@ function updateNavState() {
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   
-  const identifier = document.getElementById("login-identifier").value.trim(); // can be email or username
-  const password = document.getElementById("login-password").value.trim();
+  const identifier = loginUsername.value.trim();
+  const password = loginPassword.value.trim();
 
   if (!identifier || !password) {
     showAuthError("Please enter both username/email and password");
@@ -309,14 +235,13 @@ loginForm.addEventListener("submit", async (e) => {
   }
 
   try {
-    // Try to login with Firebase Auth
     if (isFirebaseReady) {
       await auth.signInWithEmailAndPassword(identifier, password);
     } else {
-      // Mock login logic
+      // Mock login
       let userFound = false;
       mockUsers.users.forEach((user, id) => {
-        if (user.username === identifier || user.email === identifier) {
+        if (user.username === identifier || (user.email && user.email === identifier)) {
           if (user.password === password) {
             userFound = true;
           }
@@ -324,9 +249,7 @@ loginForm.addEventListener("submit", async (e) => {
       });
       
       if (userFound) {
-        // Mock: set current user in local storage / state
         localStorage.setItem("currentUser", JSON.stringify({ username: identifier }));
-        // Refresh state
         authStateChangedListener();
         return;
       }
@@ -360,32 +283,27 @@ signupForm.addEventListener("submit", async (e) => {
 
   try {
     if (isFirebaseReady) {
-      // Create user in Firebase Auth
       const userCredential = await auth.createUserWithEmailAndPassword(email, password);
-      
-      // Create user document in Firestore
       await usersCollection.doc(userCredential.user.uid).set({
         displayName: username,
         email: userCredential.user.email,
-        coins: 150, // starting coins
+        coins: 150,
         purchasedCosmetics: [],
         achievements: [],
         playTime: 0
       });
-      
       showAuthError(`Account created successfully! Welcome, ${username}`, "success");
       setTimeout(() => {
-        loginScreen.style.display = "block"; // Go back to login
-        loginForm.reset();
+        showLoginForm();
+        signupForm.reset();
         hideAuthError();
       }, 2000);
     } else {
       // Mock signup
       createMockUser(username, password);
-      // Also store email if provided
       showAuthError(`Mock account created: ${username}`, "success");
       setTimeout(() => {
-        loginScreen.style.display = "block";
+        showLoginForm();
         signupForm.reset();
         hideAuthError();
       }, 2000);
@@ -396,12 +314,11 @@ signupForm.addEventListener("submit", async (e) => {
 });
 
 // ==========================================
-// AUTH - FORGOT PASSWORD WITH ADMIN NOTIFICATION
+// AUTH - FORGOT PASSWORD
 // ==========================================
-// Show forgot password screen
 forgotPasswordBtn.addEventListener("click", (e) => {
   e.preventDefault();
-  const identifier = forgotUsername.value.trim();
+  const identifier = forgotIdentifier.value.trim();
   
   if (!identifier) {
     showAuthError("Please enter your username or email");
@@ -409,130 +326,103 @@ forgotPasswordBtn.addEventListener("click", (e) => {
   }
 
   if (isFirebaseReady) {
-    // Send password reset email via Firebase
     auth.sendPasswordResetEmail(identifier)
       .then(() => {
-        // Also create a record in Firestore for admin notification
         passwordResetRequestsCollection.add({
           email: identifier,
           requestedAt: firebase.firestore.FieldValue.serverTimestamp(),
           status: "pending",
           resolved: false
         });
-        
         showAuthError(`Password reset email sent to ${identifier}!`, "success");
-        console.log("📧 Password reset requested. Admin notification created in Firestore.");
-        
-        // Auto-hide after 3 seconds
+        console.log("📧 Password reset requested. Admin notification created.");
         setTimeout(() => hideAuthError(), 3000);
-        
-        // Clear form
-        forgotPasswordScreen.style.display = "none";
-        loginScreen.style.display = "block";
+        showLoginForm();
+        forgotPasswordForm.reset();
       })
       .catch((error) => {
-        showAuthError(error.message || "Could not send reset email. User may not exist.");
+        showAuthError(error.message || "User not found. Please check your username or email.");
       });
   } else {
-    // Mock mode: just show alert that admin would be notified
-    if (mockUsers.users.size > 0) {
-      // Check if user exists
-      let userExists = false;
-      mockUsers.users.forEach(user => {
-        if (user.username === identifier || user.email === identifier) {
-          userExists = true;
-        }
-      });
-      
-      if (userExists) {
-        // Create mock reset request in Firestore-like fashion
-        passwordResetRequestsCollection.add({
-          email: identifier,
-          requestedAt: new Date(),
-          status: "pending",
-          resolved: false
-        });
-        
-        showAuthError(`Password reset requested for ${identifier}! Admin has been notified.`, "success");
-        console.log("📧 Mock: Admin notified about password reset request");
-        
-        setTimeout(() => hideAuthError(), 3000);
-        forgotPasswordScreen.style.display = "none";
-        loginScreen.style.display = "block";
-      } else {
-        showAuthError("User not found. Please check your username or email.");
-      }
-    } else {
-      showAuthError("No users registered yet. Please sign up first.");
-    }
-  }
-}
-
-// NEW: Function to handle admin resetting password
-// This would be called by an admin via a separate admin panel or direct Firestore access
-async function adminResetUserPassword(userEmail, newPassword) {
-  if (isFirebaseReady) {
-    // Find user by email in Firestore
-    const usersSnap = await usersCollection.where("email", "==", userEmail).get();
-    
-    if (!usersSnap.empty) {
-      const userDoc = usersSnap.docs[0];
-      const uid = userDoc.id;
-      
-      // Update the password - Firebase Auth doesn't allow direct password update via API easily
-      // Alternative: Create new user and delete old one, or use custom auth
-      // For now, we'll just show what would happen
-      showAuthError(`Admin reset initiated for ${userEmail}. New password set. User will need to reset on next login.`);
-      console.log(`Admin reset for ${userEmail} - UID: ${uid}`);
-    } else {
-      showAuthError("User not found in database.");
-    }
-  } else {
-    // Mock mode: just update the password in mock users
+    // Mock mode
+    let userExists = false;
     mockUsers.users.forEach(user => {
-      if (user.email === userEmail || user.username === userEmail) {
-        user.password = newPassword;
-        showAuthError(`Admin reset complete. New password set for ${userEmail}.`);
-        console.log(`Mock: Admin reset password for ${userEmail}`);
+      if (user.username === identifier || (user.email && user.email === identifier)) {
+        userExists = true;
       }
     });
-    showAuthError("User not found in mock database.");
+    
+    if (userExists) {
+      passwordResetRequestsCollection.add({
+        email: identifier,
+        requestedAt: new Date(),
+        status: "pending",
+        resolved: false
+      });
+      showAuthError(`Password reset requested for ${identifier}! Admin has been notified.`, "success");
+      setTimeout(() => hideAuthError(), 3000);
+      showLoginForm();
+      forgotPasswordForm.reset();
+    } else {
+      showAuthError("User not found. Please check your username or email or sign up first.");
+    }
   }
-}
-
-// Helper functions for auth UI
-function showAuthError(message, isSuccess = false) {
-  authError.textContent = message;
-  authError.style.display = "block";
-  authError.style.color = isSuccess ? "var(--success-green)" : "var(--error-red)";
-  authError.classList.add(isSuccess ? "success" : "error");
-}
-
-function hideAuthError() {
-  authError.style.display = "none";
-}
+});
 
 // ==========================================
-// AUTH - LOGOUT
+// NAVIGATION & FORM TOGGLES
+// ==========================================
+
+// Signup link - show signup form
+document.querySelector('#login-form .login-links a').addEventListener("click", (e) => {
+  e.preventDefault();
+  showSignupForm();
+});
+
+// Back to login from signup
+document.querySelector('#signup-form .login-links a').addEventListener("click", (e) => {
+  e.preventDefault();
+  showLoginForm();
+});
+
+// Forgot password link - show forgot password form
+document.querySelector('.forgot-password-link').addEventListener("click", (e) => {
+  e.preventDefault();
+  showForgotPasswordForm();
+});
+
+// Back to login from forgot password
+document.querySelector('#forgot-password-form .login-links a').addEventListener("click", (e) => {
+  e.preventDefault();
+  showLoginForm();
+});
+
+// ==========================================
+// LOGIN BUTTON IN NAV DROPDOWN
 // ==========================================
 document.getElementById("logout-btn").addEventListener("click", (e) => {
   e.preventDefault();
   
   if (isFirebaseReady) {
     auth.signOut().then(() => {
-      // Clear Firestore user data optional
-      // mainApp.style.display = "none";
+      mainApp.style.display = "none";
       loginScreen.style.display = "block";
-      usernameInput.value = "";
-      passwordInput.value = "";
+      loginUsername.value = "";
+      loginPassword.value = "";
+      chatMessages = [{ user: "System", text: "Welcome back!", time: new Date(), type: "system" }];
+      if (activePlaytimeTimer) {
+        clearInterval(activePlaytimeTimer);
+        activePlaytimeTimer = null;
+        totalPlayTimeMs = 0;
+        playtimeDisplay.style.display = "none";
+        playtimeDisplay.classList.remove("playing");
+      }
     });
   } else {
-    // Mock logout
     mainApp.style.display = "none";
     loginScreen.style.display = "block";
     usernameInput.value = "";
     passwordInput.value = "";
-    // Clear playtime timer
     if (activePlaytimeTimer) {
       clearInterval(activePlaytimeTimer);
       activePlaytimeTimer = null;
@@ -544,39 +434,15 @@ document.getElementById("logout-btn").addEventListener("click", (e) => {
 });
 
 // ==========================================
-// MAIN INITIALIZATION
+// INITIALIZE
 // ==========================================
 
-// NEW: Add signup / forgot password toggle links
-signupLink.addEventListener("click", (e) => {
-  e.preventDefault();
-  loginScreen.style.display = "none";
-  // Show signup form (we need to add it to index.html)
-  alert("Sign-up form would appear here. For now, use mock mode.");
-});
+// Show login form on start (if not auto-logged in)
+showLoginForm();
 
-// NEW: Forgot password link
-document.querySelector('.nav-item[data-section="profile"]').addEventListener("click", (e) => {
-  e.preventDefault();
-  // Show forgot password UI
-  loginScreen.style.display = "none";
-  forgotPasswordScreen.style.display = "block";
-});
-
-// ==========================================
-// REMAINING FUNCTIONS FROM PREVIOUS VERSION
-// ==========================================
-
-// ... [rest of the script continues with friends, games, chat, shop, achievements, playtime, etc.] 
-// The full script would include all the previous functionality:
-// - renderFriends(), renderGames(), chat system, shop system, achievements, playtime tracker
-// - But the auth functions above are the new additions
-
-// For brevity, I'll include the key remaining functions that connect to the UI:
-
-// Initialize everything on load
+// Initialize chat on page load
 (() => {
-  // Set up initial chat messages
+  const now = new Date();
   chatMessages.innerHTML = `
     <div class="message system">
       <span>Welcome to GameSite Chat!</span>
