@@ -28,15 +28,25 @@ try {
   
   if (hasRealConfig) {
     console.log("✅ Real Firebase config detected - Firebase Auth enabled");
-    
-    // Test that Firebase is working by checking auth state
     isFirebaseReady = true;
     
-    // Set up auth state listener to auto-detect login status
+    // Set up auth state listener
     auth.onAuthStateChanged((user) => {
-      // This will trigger when login/logout happens
       if (user) {
         console.log("User logged in:", user.uid);
+        // Auto-hide login screen and show main app
+        loginScreen.style.display = "none";
+        loadingScreen.style.display = "block";
+        setTimeout(() => {
+          loadingScreen.style.display = "none";
+          mainApp.style.display = "block";
+          initUserInterface();
+          renderFriends();
+          renderGames(sampleGames);
+        }, 1500);
+      } else {
+        // User is logged out
+        showLoginForm();
       }
     });
   } else {
@@ -59,9 +69,8 @@ const mockUsers = {
 
 function createMockUser(username, password) {
   const id = `mock_${mockUsers.nextId++}`;
-  // Store in map - email is not stored in mock mode for simplicity
   mockUsers.users.set(id, { username, password });
-  console.log("Created mock user:", id, { username });
+  console.log("Created mock user:", id);
   return { id, username };
 }
 
@@ -152,62 +161,36 @@ const chatCollection = db.collection("chat");
 // ==========================================
 // AUTH STATE OBSERVER
 // ==========================================
-// Wait for DOM to be ready, then set up auth listener
 setTimeout(() => {
-  authStateChangedListener();
-}, 100);
-
-function authStateChangedListener() {
-  const currentUser = isFirebaseReady ? auth.currentUser : getMockUser();
-  
-  console.log("Auth state check - isFirebaseReady:", isFirebaseReady, "currentUser:", currentUser?.?.uid || "mock");
-  
-  if (currentUser) {
-    // User is logged in
-    loginScreen.style.display = "none";
-    loadingScreen.style.display = "block";
-
-    const userDisplayName = isFirebaseReady ? (currentUser.displayName || currentUser.email?.split("@")[0] || "User") : mockUsers.users.get("mock_current")?.username || "Gamer";
-    const userPhotoURL = isFirebaseReady ? currentUser.photoURL || "https://static.steamstatic.com/public/images/msg_steam.png" : "https://static.steamstatic.com/public/images/msg_steam.png";
-
-    accountAvatar.src = userPhotoURL;
-    accountName.textContent = userDisplayName;
-    topAvatar.src = userPhotoURL;
-    topName.textContent = userDisplayName;
-
-    // Hide loading, show main app
-    setTimeout(() => {
-      loadingScreen.style.display = "none";
-      mainApp.style.display = "block";
-      
-      // Initialize UI
-      initUserInterface();
-      
-      // Render friends and games
-      renderFriends();
-      renderGames(sampleGames);
-    }, 1500);
+  // Check auth state
+  if (isFirebaseReady && auth) {
+    auth.onAuthStateChanged((user) => {
+      if (user) {
+        loginScreen.style.display = "none";
+        loadingScreen.style.display = "block";
+        setTimeout(() => {
+          loadingScreen.style.display = "none";
+          mainApp.style.display = "block";
+          initUserInterface();
+          renderFriends();
+          renderGames(sampleGames);
+        }, 1500);
+      } else {
+        showLoginForm();
+      }
+    });
   } else {
-    // User is not logged in - show login screen with login form
     showLoginForm();
-    
-    if (!isFirebaseReady && mockUsers.users.size === 0) {
-      // Create demo mock user for immediate access
-      createMockUser("DemoUser", "demo123");
-      console.log("Created demo mock user for demo mode");
-    }
   }
-}
+}, 100);
 
 // ==========================================
 // USER DATA HELPERS
 // ==========================================
 function getMockUser() {
-  // Return a mock user object for state checking
   if (mockUsers.users.has("mock_current")) {
     return { uid: "mock_current", displayName: mockUsers.users.get("mock_current").username };
   }
-  // Return first user or null
   const firstKey = mockUsers.users.keys().next().value;
   return firstKey ? { uid: firstKey, displayName: mockUsers.users.get(firstKey).username } : null;
 }
@@ -231,58 +214,16 @@ function initUserInterface() {
 // ==========================================
 function getUserData() {
   if (isFirebaseReady) {
-    // Try to get user data from Firestore
-    const uid = isFirebaseReady ? auth.currentUser?.uid : null;
+    const uid = auth.currentUser?.uid;
     if (uid) {
       return usersCollection.doc(uid).get()
-        .then(doc => {
-          if (doc.exists) {
-            return {
-              displayName: doc.data().displayName,
-              coins: doc.data().coins,
-              purchasedCosmetics: doc.data().purchasedCosmetics || [],
-              achievements: doc.data().achievements || [],
-              playTime: doc.data().playTime || 0,
-              photoURL: auth.currentUser?.photoURL
-            };
-          } else {
-            // Create default user document
-            return usersCollection.doc(auth.currentUser.uid).set({
-              displayName: auth.currentUser.displayName,
-              coins: 150,
-              purchasedCosmetics: [],
-              achievements: [],
-              playTime: 0
-            }).then(() => ({
-              displayName: auth.currentUser.displayName,
-              coins: 150,
-              purchasedCosmetics: [],
-              achievements: [],
-              playTime: 0,
-              photoURL: auth.currentUser.photoURL
-            }));
-          }
-        })
-        .catch(err => {
-          console.error("Error getting user data from Firestore:", err);
-          // Fallback to localStorage
-          const ls = JSON.parse(localStorage.getItem("userData") || "{}");
-          return {
-            displayName: ls.displayName,
-            coins: ls.coins || 150,
-            purchasedCosmetics: ls.purchasedCosmetics || [],
-            achievements: ls.achievements || [],
-            playTime: ls.playTime || 0,
-            photoURL: ls.photoURL
-          };
-        });
+        .then(doc => doc.exists ? doc.data() : null)
+        .catch(() => null);
     }
   }
-  
-  // Mock mode or fallback - use localStorage or mock data
   const lsData = JSON.parse(localStorage.getItem("userData") || "{}");
   return {
-    displayName: lsData.displayName || (isFirebaseReady ? auth.currentUser?.displayName : "DemoUser"),
+    displayName: lsData.displayName,
     coins: lsData.coins || 150,
     purchasedCosmetics: lsData.purchasedCosmetics || [],
     achievements: lsData.achievements || [],
@@ -294,16 +235,13 @@ function getUserData() {
 // ==========================================
 // UPDATE NAVIGATION STATE
 // ==========================================
-function updateNavState() {
-  // nav active state set per section click
-}
+function updateNavState() {}
 
 // ==========================================
 // AUTH - LOGIN
 // ==========================================
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  
   const identifier = loginUsername.value.trim();
   const password = loginPassword.value.trim();
 
@@ -314,44 +252,26 @@ loginForm.addEventListener("submit", async (e) => {
 
   try {
     if (isFirebaseReady && auth) {
-      // Firebase login
-      const result = await auth.signInWithEmailAndPassword(identifier, password);
-      console.log("Firebase login success:", result.user.uid);
-      
-      // Save login state
+      await auth.signInWithEmailAndPassword(identifier, password);
       localStorage.setItem("currentUserEmail", identifier);
-      
-      // Refresh UI
-      authStateChangedListener();
+      showLoginForm();
     } else {
-      // Mock login - check if user exists
-      console.log("Mock login attempt with:", identifier, password);
+      // Mock login
       let userFound = false;
-      
-      mockUsers.users.forEach((user, id) => {
-        // Check by username or by stored email (mock doesn't store email separately)
-        if (user.username === identifier) {
-          // Simple password check - in real app would hash passwords
-          if (user.password === password || password === "demo123") {
-            userFound = true;
-            console.log("Mock user found:", user.username);
-          }
+      mockUsers.users.forEach(user => {
+        if (user.username === identifier && user.password === password) {
+          userFound = true;
         }
       });
-      
       if (userFound) {
-        // Store current user in localStorage for mock mode
         localStorage.setItem("currentUser", JSON.stringify({ username: identifier }));
-        console.log("Mock login successful, user:", identifier);
-        authStateChangedListener();
+        showLoginForm();
       } else {
-        showAuthError("Invalid username or password. Did you try DemoUser / demo123?");
-        console.log("Mock login failed - user not found");
+        showAuthError("Invalid username or password");
       }
     }
   } catch (error) {
-    console.error("Login error:", error);
-    showAuthError(error.message || "Login failed. Please check your credentials.");
+    showAuthError(error.message || "Login failed.");
   }
 });
 
@@ -360,7 +280,6 @@ loginForm.addEventListener("submit", async (e) => {
 // ==========================================
 signupForm.addEventListener("submit", async (e) => {
   e.preventDefault();
-  
   const username = signupUsername.value.trim();
   const email = signupEmail.value.trim();
   const password = signupPassword.value.trim();
@@ -369,7 +288,6 @@ signupForm.addEventListener("submit", async (e) => {
     showAuthError("Please fill in all fields");
     return;
   }
-
   if (password.length < 6) {
     showAuthError("Password should be at least 6 characters");
     return;
@@ -377,37 +295,24 @@ signupForm.addEventListener("submit", async (e) => {
 
   try {
     if (isFirebaseReady && auth) {
-      // Firebase signup
-      console.log("Attempting Firebase signup for:", email, username);
       const userCredential = await auth.createUserWithEmailAndPassword(email, password);
-      console.log("Firebase signup success:", userCredential.user.uid);
-      
-      // Create user document in Firestore
       await usersCollection.doc(userCredential.user.uid).set({
         displayName: username,
         email: userCredential.user.email,
-        coins: 150, // starting coins
+        coins: 150,
         purchasedCosmetics: [],
         achievements: [],
         playTime: 0
       });
-      
       showAuthError(`Account created successfully! Welcome, ${username}`, "success");
-      console.log("Showing login form after signup");
-      
-      // Auto-switch to login form after successful signup
       setTimeout(() => {
-        console.log("Switching to login form");
         showLoginForm();
         signupForm.reset();
         hideAuthError();
       }, 2000);
     } else {
-      // Mock signup - create user in mock database
-      console.log("Mock signup for:", username, password);
+      // Mock signup
       createMockUser(username, password);
-      
-      // Also store in localStorage for persistence
       localStorage.setItem("userData", JSON.stringify({
         displayName: username,
         coins: 150,
@@ -415,11 +320,7 @@ signupForm.addEventListener("submit", async (e) => {
         achievements: [],
         playTime: 0
       }));
-      
       showAuthError(`Mock account created: ${username}`, "success");
-      console.log("Switching to login form after mock signup");
-      
-      // Auto-switch to login form after mock signup
       setTimeout(() => {
         showLoginForm();
         signupForm.reset();
@@ -427,7 +328,6 @@ signupForm.addEventListener("submit", async (e) => {
       }, 2000);
     }
   } catch (error) {
-    console.error("Signup error:", error);
     showAuthError(error.message || "Signup failed. This email may already be registered.");
   }
 });
@@ -438,93 +338,62 @@ signupForm.addEventListener("submit", async (e) => {
 forgotPasswordBtn.addEventListener("click", (e) => {
   e.preventDefault();
   const identifier = forgotIdentifier.value.trim();
-  
+
   if (!identifier) {
     showAuthError("Please enter your username or email");
     return;
   }
 
-  console.log("Forgot password requested for:", identifier);
-  
   if (isFirebaseReady && auth) {
-    // Firebase forgot password
     try {
       await auth.sendPasswordResetEmail(identifier);
-      console.log("Firebase password reset email sent to:", identifier);
-      
-      // Also create a record in Firestore for admin notification
       passwordResetRequestsCollection.add({
         email: identifier,
         requestedAt: firebase.firestore.FieldValue.serverTimestamp(),
         status: "pending",
         resolved: false
       });
-      
       showAuthError(`Password reset email sent to ${identifier}!`, "success");
-      console.log("📧 Password reset requested. Admin notification created in Firestore.");
-      
-      // Auto-hide after 3 seconds
       setTimeout(() => hideAuthError(), 3000);
       showLoginForm();
       forgotPasswordForm.reset();
     } catch (error) {
-      showAuthError(error.message || "User not found. Please check your username or email.");
-      console.error("Password reset error:", error);
+      showAuthError(error.message || "User not found.");
     }
   } else {
-    // Mock mode forgot password
-    console.log("Mock forgot password for:", identifier);
-    
-    // Check if user exists in mock users
+    // Mock mode
     let userExists = false;
     mockUsers.users.forEach(user => {
-      if (user.username === identifier) {
-        userExists = true;
-      }
+      if (user.username === identifier) userExists = true;
     });
-    
     if (userExists) {
-      // Create mock reset request in "Firestore"
       passwordResetRequestsCollection.add({
         email: identifier,
         requestedAt: new Date(),
         status: "pending",
         resolved: false
       });
-      
-      showAuthError(`Password reset requested for ${identifier}! Admin has been notified.`, "success");
-      console.log("📧 Mock: Admin notified about password reset request");
-      
-      // Auto-hide after 3 seconds
+      showAuthError(`Password reset requested for ${identifier}! Admin notified.`, "success");
       setTimeout(() => hideAuthError(), 3000);
       showLoginForm();
       forgotPasswordForm.reset();
     } else {
-      showAuthError("User not found. Please check your username or email or sign up first.");
-      console.log("Mock: User not found for password reset");
+      showAuthError("User not found. Please sign up first.");
     }
   }
-}
+});
 
 // ==========================================
 // AUTH - LOGOUT
 // ==========================================
 document.getElementById("logout-btn").addEventListener("click", (e) => {
   e.preventDefault();
-  console.log("Logout button clicked");
-  
   if (isFirebaseReady && auth) {
     auth.signOut().then(() => {
-      console.log("Firebase sign-out successful");
-      // Clear any stored data
-      localStorage.removeItem("currentUser");
-      localStorage.removeItem("userData");
-      // Reset UI to login state
-      mainApp.style.display = "none";
       loginScreen.style.display = "block";
+      mainApp.style.display = "none";
       loginUsername.value = "";
       loginPassword.value = "";
-      // Clear playtime timer
       if (activePlaytimeTimer) {
         clearInterval(activePlaytimeTimer);
         activePlaytimeTimer = null;
@@ -532,17 +401,12 @@ document.getElementById("logout-btn").addEventListener("click", (e) => {
         playtimeDisplay.style.display = "none";
         playtimeDisplay.classList.remove("playing");
       }
-    }).catch((error) => {
-      console.error("Firebase sign-out error:", error);
     });
   } else {
-    // Mock logout
-    console.log("Mock logout");
     mainApp.style.display = "none";
     loginScreen.style.display = "block";
     loginUsername.value = "";
     loginPassword.value = "";
-    // Clear playtime timer
     if (activePlaytimeTimer) {
       clearInterval(activePlaytimeTimer);
       activePlaytimeTimer = null;
@@ -556,30 +420,26 @@ document.getElementById("logout-btn").addEventListener("click", (e) => {
 // ==========================================
 // FORM TOGGLE FUNCTIONS
 // ==========================================
-
-// Show login form (hide signup and forgot password)
 function showLoginForm() {
   loginForm.style.display = "block";
   signupForm.style.display = "none";
   forgotPasswordForm.style.display = "none";
   authError.style.display = "none";
-  // Change button text back to LOG IN
   const authBtn = loginForm.querySelector('button[type="submit"]');
   if (authBtn) authBtn.textContent = "LOG IN";
   loginUsername.focus();
 }
 
-// Show signup form (hide login and forgot password)
 function showSignupForm() {
   loginForm.style.display = "none";
   signupForm.style.display = "block";
   forgotPasswordForm.style.display = "none";
-  // Change the login form's submit button to CREATE ACCOUNT
+  // The signup form already has "CREATE ACCOUNT" button text
+  // Just ensure login form button is updated too (though hidden)
   const authBtn = loginForm.querySelector('button[type="submit"]');
   if (authBtn) authBtn.textContent = "CREATE ACCOUNT";
 }
 
-// Show forgot password form (hide login and signup)
 function showForgotPasswordForm() {
   loginForm.style.display = "none";
   signupForm.style.display = "none";
@@ -587,10 +447,37 @@ function showForgotPasswordForm() {
 }
 
 // ==========================================
-// INITIAL FORM DISPLAY
+// EVENT LISTENERS FOR FORM TOGGLES
 // ==========================================
 
-// On page load, show the login form by default
+// Signup link in login form shows signup form
+document.querySelector('.signup-link').addEventListener("click", (e) => {
+  e.preventDefault();
+  showSignupForm();
+});
+
+// Back to login from signup form
+document.querySelector('#signup-form .login-links a').addEventListener("click", (e) => {
+  e.preventDefault();
+  showLoginForm();
+});
+
+// Forgot password link in login form shows forgot password form
+document.querySelector('.forgot-password-link').addEventListener("click", (e) => {
+  e.preventDefault();
+  showForgotPasswordForm();
+});
+
+// Back to login from forgot password form
+document.querySelector('#forgot-password-form .login-links a').addEventListener("click", (e) => {
+  e.preventDefault();
+  showLoginForm();
+});
+
+// ==========================================
+// INITIAL FORM DISPLAY
+// ==========================================
+// On page load, show login form
 document.addEventListener("DOMContentLoaded", showLoginForm);
 
 // ==========================================
