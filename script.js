@@ -1,16 +1,69 @@
-// ==== Sample game data (will be replaced by user-provided games) ====
+// ==== Sample game data (replace with your own HTML5/WebGL games) ====
 const sampleGames = [
-  { id: 1, title: "CyberQuest", genre: "Action", players: "1-4", image: "https://static.steamstatic.com/appheader/568/pic_123.jpg" },
-  { id: 2, title: "Realm Clash", genre: "Strategy", players: "2-8", image: "https://static.steamstatic.com/appheader/568/pic_456.jpg" },
-  { id: 3, title: "Galaxy Runner", genre: "Racing", players: "1", image: "https://static.steamstatic.com/appheader/568/pic_789.jpg" },
-  { id: 4, title: "Fantasy Wars", genre: "RPG", players: "1-4", image: "https://static.steamstatic.com/appheader/568/pic_321.jpg" },
+  {
+    id: 1,
+    title: "CyberQuest",
+    genre: "Action",
+    players: "1-4",
+    image: "https://static.steamstatic.com/appheader/568/pic_123.jpg",
+    storeUrl: "#"
+  },
+  {
+    id: 2,
+    title: "Realm Clash",
+    genre: "Strategy",
+    players: "2-8",
+    image: "https://static.steamstatic.com/appheader/568/pic_456.jpg",
+    storeUrl: "#"
+  },
+  {
+    id: 3,
+    title: "Galaxy Runner",
+    genre: "Racing",
+    players: "1",
+    image: "https://static.steamstatic.com/appheader/568/pic_789.jpg",
+    storeUrl: "#"
+  },
+  {
+    id: 4,
+    title: "Fantasy Wars",
+    genre: "RPG",
+    players: "1-4",
+    image: "https://static.steamstatic.com/appheader/568/pic_321.jpg",
+    storeUrl: "#"
+  },
+  {
+    id: 5,
+    title: "Mystic Valley",
+    genre: "Adventure",
+    players: "1",
+    image: "https://static.steamstatic.com/appheader/568/pic_654.jpg",
+    storeUrl: "#"
+  },
+  {
+    id: 6,
+    title: "Neon Drift",
+    genre: "Racing",
+    players: "1-2",
+    image: "https://static.steamstatic.com/appheader/568/pic_987.jpg",
+    storeUrl: "#"
+  }
 ];
 
+// ==== Sample friends data ====
 const friends = [
   { id: 1, name: "Alex", avatar: "https://static.steamstatic.com/public/images/friends/ava_01.jpg", status: "online", game: "Counter-Strike 2" },
   { id: 2, name: "Sam", avatar: "https://static.steamstatic.com/public/images/friends/ava_02.jpg", status: "offline", game: null },
   { id: 3, name: "Riley", avatar: "https://static.steamstatic.com/public/images/friends/ava_03.jpg", status: "online", game: "Apex Legends" },
+  { id: 4, name: "Jordan", avatar: "https://static.steamstatic.com/public/images/friends/ava_04.jpg", status: "online", game: "VALORANT" }
 ];
+
+// ==== Chat storage (localStorage) ====
+const CHAT_KEY = "gamesite_chat_messages";
+let chatMessages = JSON.parse(localStorage.getItem(CHAT_KEY)) || [
+  { user: "System", text: "Welcome to GameSite Chat!", time: new Date(), type: "system" }
+];
+function saveChat() { localStorage.setItem(CHAT_KEY, JSON.stringify(chatMessages)); }
 
 // ==== DOM Elements ====
 const loginScreen = document.getElementById("login-screen");
@@ -29,17 +82,21 @@ const topName = document.getElementById("top-name");
 
 // Nav links
 const navItems = document.querySelectorAll(".nav-item");
-const sections = { store: document.getElementById("store-section"), library: null, community: document.getElementById("chat-section") };
+const sectionMap = {
+  store: document.getElementById("store-section"),
+  library: document.getElementById("library-section"),
+  community: document.getElementById("chat-section")
+};
 
 // Game grid
 const gameGrid = document.getElementById("game-grid");
 
 // Chat elements
 const chatSection = document.getElementById("chat-section");
-const chatClose = chatSection.querySelector(".chat-close");
+const chatClose = chatSection ? chatSection.querySelector(".chat-close") : null;
 const chatMessages = document.getElementById("chat-messages");
 const chatInput = document.getElementById("chat-input");
-const chatSend = chatSection.querySelector(".chat-send");
+const chatSend = chatSection ? chatSection.querySelector(".chat-send") : null;
 
 // Friends list
 const friendsList = document.getElementById("friends-list");
@@ -61,24 +118,15 @@ function renderFriends() {
 }
 
 function openFriendPopup(friend) {
+  if (!document.getElementById("friend-popup")) return;
   const popup = document.getElementById("friend-popup");
-  const popupContent = document.querySelector(".friend-popup .popup-content");
-  popupContent.innerHTML = `
-    <span class="popup-close">&times;</span>
-    <div class="popup-header">
-      <img src="${friend.avatar}" alt="${friend.name}" class="popup-avatar">
-      <span class="popup-name">${friend.name}</span>
-    </div>
-    <div class="popup-status ${friend.status}">${friend.status}</div>
-    <div class="popup-game-playing">
-      <span>Currently playing:</span>
-      <span id="popup-game-name">${friend.game || "—"}</span>
-    </div>
-  `;
+  const closeBtn = popup.querySelector(".popup-close");
   popup.style.display = "flex";
-
-  popup.querySelector(".popup-close").addEventListener("click", () => popup.style.display = "none");
-  popup.addEventListener("click", (e) => { if (e.target === popup) popup.style.display = "none"; });
+  
+  closeBtn.addEventListener("click", () => popup.style.display = "none");
+  popup.addEventListener("click", (e) => {
+    if (e.target === popup) popup.style.display = "none";
+  });
 }
 
 // Render games
@@ -91,15 +139,50 @@ function renderGames(games) {
       <img src="${g.image}" alt="${g.title}">
       <h3>${g.title}</h3>
       <span>${g.players}</span>
-      <a href="#" class="play-btn">Add</a>
+      <a href="${g.storeUrl}" class="play-btn" target="_blank">Add to Library</a>
     `;
     card.querySelector(".play-btn").addEventListener("click", (e) => {
       e.preventDefault();
-      alert(`${g.title} added to library!`); // placeholder
+      if (g.storeUrl && g.storeUrl !== "#") {
+        window.open(g.storeUrl, "_blank");
+      } else {
+        alert(`${g.title} added to your library!`);
+      }
     });
     gameGrid.appendChild(card);
   });
 }
+
+// Render chat messages
+function renderChat() {
+  chatMessages.innerHTML = "";
+  chatMessages.style.height = "auto";
+  
+  chatMessages.insertAdjacentHTML("afterbegin", `
+    <div style="height:100%;overflow:auto;padding-right:1rem;">
+  `);
+  
+  chatMessages.innerHTML = "";
+  chatMessages.style.height = "calc(100% - 2rem)";
+  
+  chatMessages.insertAdjacentHTML("beforeend", `
+    <div id="chat-container" style="height:100%;overflow:auto;padding-right:1rem;">
+      ${chatMessages.map(msg => {
+        const isSystem = msg.type === "system";
+        const username = isSystem ? "System" : (msg.user || "You");
+        const cls = isSystem ? "message system" : (msg.user === "You" ? "message" : "message");
+        return `<div class="${cls}" style="margin-bottom:0.6rem;">
+          ${isSystem ? `` : `<span class="user">${username}</span>`}
+          <span class="text" style="color:${isSystem ? var(--steam-muted) : var(--steam-text);}">${nl2br(msg.text)}</span>
+          <span class="time" style="color:var(--steam-muted);font-size:0.7rem;">${msg.time}</span>
+        </div>`;
+      }).join('')}
+    </div>
+  `);
+}
+
+// Helper: newline to br
+function nl2br(str) { return str.replace(/\n/g, '<br>'); }
 
 // ==== Event Listeners ====
 
@@ -107,7 +190,7 @@ function renderGames(games) {
 loginForm.addEventListener("submit", e => {
   e.preventDefault();
   const username = usernameInput.value.trim();
-  if (!username) return;
+  if (!username) { input.classList.add("shake"); return; }
 
   // Hide login, show loading
   loginScreen.style.display = "none";
@@ -127,6 +210,10 @@ loginForm.addEventListener("submit", e => {
     // Render friends and games
     renderFriends();
     renderGames(sampleGames);
+    renderChat();
+
+    // Update chat UI after render
+    updateChatScroll();
   }, 1500);
 });
 
@@ -137,39 +224,52 @@ navItems.forEach(item => {
     navItems.forEach(i => i.classList.remove("active"));
     item.classList.add("active");
 
-    const section = item.dataset.section;
-    // hide all sections
-    Object.values(sections).forEach(s => s.style.display = "none");
-    // show selected
-    if (sections[section]) sections[section].style.display = "block";
-    if (section === "community") {
-      chatSection.style.display = "block";
-    }
+    // Hide all sections
+    Object.values(sectionMap).forEach(s => s.style.display = "none");
+    // Show selected
+    if (sectionMap[item.dataset.section]) sectionMap[item.dataset.section].style.display = "block";
   });
 });
 
-// Community toggles chat area
-document.querySelector(".nav-item[data-section='community']").click();
+// Library section click to show library view
+document.querySelector('.nav-item[data-section="library"]').addEventListener("click", e => {
+  e.preventDefault();
+  navItems.forEach(i => i.classList.toggle("active"));
+  document.getElementById("store-section").style.display = "none";
+  document.getElementById("library-section").style.display = "block";
+  document.getElementById("chat-section").style.display = "none";
+});
 
 // Chat close
-chatClose.addEventListener("click", () => {
-  chatSection.style.display = "none";
-  // Optionally show game grid again
-  sections.store.style.display = "block";
-});
+if (chatClose) {
+  chatClose.addEventListener("click", () => {
+    chatSection.style.display = "none";
+    document.querySelector('.nav-item[data-section="store"]').classList.add("active");
+    document.querySelector('.nav-item[data-section="store"]').click();
+  });
+}
 
 // Send chat message
-chatSend.addEventListener("click", () => {
+if (chatSend) {
+  chatSend.addEventListener("click", () => sendChatMessage());
+}
+chatInput.addEventListener("keypress", e => {
+  if (e.key === "Enter") { sendChatMessage(); }
+});
+
+function sendChatMessage() {
   const text = chatInput.value.trim();
   if (!text) return;
-  const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  const msgDiv = document.createElement("div");
-  msgDiv.className = "message";
-  msgDiv.innerHTML = `<span class="user">You</span> <span class="text">${text}</span> <span class="time">${now}</span>`;
-  chatMessages.appendChild(msgDiv);
-  chatMessages.scrollTop = chatMessages.scrollHeight;
+  
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  
+  chatMessages.unshift({ user: "You", text, time: timeStr, type: "user" });
+  saveChat();
+  renderChat();
   chatInput.value = "";
-});
+  updateChatScroll();
+}
 
 // Logout
 document.getElementById("logout-btn").addEventListener("click", e => {
@@ -180,4 +280,21 @@ document.getElementById("logout-btn").addEventListener("click", e => {
   loginScreen.style.display = "block";
   usernameInput.value = "";
   passwordInput.value = "";
+  chatMessages = [{ user: "System", text: "Welcome back!", time: new Date(), type: "system" }];
+  saveChat();
 });
+
+// Friends popup close on escape
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") {
+    const popup = document.getElementById("friend-popup");
+    if (popup && popup.style.display === "flex") popup.style.display = "none";
+  }
+});
+
+// Initial chat render
+renderChat();
+updateChatScroll = () => { setTimeout(() => { const chat = document.getElementById("chat-container"); if (chat) chat.scrollTop = chat.scrollHeight; }, 100); };
+
+// ==== Auto-focus login input ====
+usernameInput.focus();

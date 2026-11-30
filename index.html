@@ -73,10 +73,10 @@
         <img id="top-avatar" src="" alt="User" class="user-avatar">
         <span id="top-name" class="user-name">YourName</span>
         <div class="user-dropdown">
-          <a href="#">Profile</a>
-          <a href="#">Friends</a>
-          <a href="#">Settings</a>
-          <a href="#" id="logout-btn">Logout</a>
+          <a href="#" class="dropdown-item">Profile</a>
+          <a href="#" class="dropdown-item">Friends</a>
+          <a href="#" class="dropdown-item">Settings</a>
+          <a href="#" class="dropdown-item" id="logout-btn">Logout</a>
         </div>
       </div>
     </nav>
@@ -102,17 +102,32 @@
         <div id="friends-list" class="friends-list"></div>
       </aside>
 
-      <!-- Right main area: Game grid or Chat -->
+      <!-- Right main area: Store, Library, or Chat -->
       <main class="main-content">
-        <!-- Store / Game Grid -->
+        <!-- Store Section -->
         <section id="store-section" class="game-grid">
-          <h2>Featured Games</h2>
+          <h2>STORE</h2>
           <div class="grid-cards" id="game-grid">
             <!-- Games will be injected by JS -->
           </div>
+          <div class="store-filters">
+            <span>Top Rated</span>
+            <span>Most Played</span>
+            <span>New Releases</span>
+          </div>
         </section>
 
-        <!-- Chat Area (Community) -->
+        <!-- Library Section -->
+        <section id="library-section" class="game-grid" style="display:none;">
+          <h2>LIBRARY</h2>
+          <div class="grid-cards">
+            <div style="text-align:center;color:#6e7681;padding:2rem;">
+              Your library will appear here<br>after adding games
+            </div>
+          </div>
+        </section>
+
+        <!-- Community/Chat Section -->
         <section id="chat-section" class="chat-area" style="display:none;">
           <div class="chat-header">
             <h2>Discord-like Chat</h2>
@@ -136,16 +151,6 @@
             <div class="chat-messages" id="chat-messages">
               <div class="message system">
                 <span>Welcome to GameSite Chat!</span>
-              </div>
-              <div class="message">
-                <span class="user">Alex</span>
-                <span class="text">Hey! This is a Discord‑style chat preview.</span>
-                <span class="time">10:00</span>
-              </div>
-              <div class="message">
-                <span class="user">Sam</span>
-                <span class="text">Cool, looks like Steam!</span>
-                <span class="time">10:02</span>
               </div>
             </div>
             <div class="chat-input-area">
