@@ -57,14 +57,6 @@ service cloud.firestore {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Username -> email map so people can log in with a username.
-    // NOTE: this makes the email address behind a username publicly readable.
-    // If you'd rather not expose emails, delete this block and log in with email.
-    match /usernames/{username} {
-      allow read: if true;
-      allow create: if request.auth != null;
-    }
-
     // Anyone can read chat messages
     match /chat/{messageId} {
       allow read: if true;
@@ -80,6 +72,24 @@ service cloud.firestore {
 }
 ```
 4. Click **"Publish"**
+
+## How accounts work (username only — no email)
+
+Players never type an email. On signup, the site turns the username into a private
+address (`<username>@streamline.local`) and passes that to Firebase Authentication,
+because Firebase's Email/Password provider requires an address internally.
+
+- **Sign up:** username + password only. If the username is taken, Firebase reports
+  "That username is already taken."
+- **Log in:** username + password. The site derives the same private address, so no
+  lookup table or public email is involved.
+- **Forgot password:** the request is written to the `passwordResetRequests`
+  collection. Username accounts have no inbox, so **you (the admin) reset the
+  password** in the Firebase console: *Authentication → Users → pick the
+  `<username>@streamline.local` user → Reset password*, or delete the account and let
+  the player sign up again.
+- Real email addresses still work for anyone who already made one; those can use
+  Firebase's own reset email.
 
 ## Step 5: Add Website to Firebase (Optional but recommended)
 1. In Firebase console, go to **Project Settings → Your apps**

@@ -30,7 +30,6 @@ try {
 }
 
 const usersCollection = isFirebaseReady ? db.collection("users") : null;
-const usernamesCollection = isFirebaseReady ? db.collection("usernames") : null;
 const resetRequestsCollection = isFirebaseReady ? db.collection("passwordResetRequests") : null;
 const chatCollection = isFirebaseReady ? db.collection("chat") : null;
 
@@ -59,6 +58,24 @@ const topName = $("#top-name");
 const playtimeDisplay = $("#playtime-display");
 
 const DEFAULT_AVATAR = "https://static.steamstatic.com/public/images/msg_steam.png";
+
+// Firebase's Email/Password provider needs an address. Accounts are
+// username-only, so we derive a private address from the username.
+const ACCOUNT_EMAIL_DOMAIN = "streamline.local";
+
+function usernameKey(name) {
+  return String(name || "").trim().toLowerCase();
+}
+
+function usernameToEmail(name) {
+  return `${usernameKey(name)}@${ACCOUNT_EMAIL_DOMAIN}`;
+}
+
+function isSyntheticEmail(email) {
+  return String(email || "").toLowerCase().endsWith("@" + ACCOUNT_EMAIL_DOMAIN);
+}
+
+const USERNAME_PATTERN = /^[a-zA-Z0-9_.-]{3,20}$/;
 
 // ---------- Constants ----------
 const REWARD_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
@@ -375,24 +392,18 @@ loginForm.addEventListener("submit", async (e) => {
   const password = $("#login-password").value;
 
   if (!identifier || !password) {
-    showAuthMessage("Please enter your username/email and password.");
+    showAuthMessage("Please enter your username and password.");
     return;
   }
 
   const button = loginForm.querySelector('button[type="submit"]');
   if (button) button.disabled = true;
 
+  // A plain username is turned into its private account address.
+  const email = identifier.includes("@") ? identifier : usernameToEmail(identifier);
+
   try {
     if (isFirebaseReady && auth) {
-      let email = identifier;
-      if (!identifier.includes("@")) {
-        const lookup = await usernamesCollection.doc(identifier.toLowerCase()).get();
-        if (!lookup.exists) {
-          showAuthMessage("No account found with that username. Try your email address.");
-          return;
-        }
-        email = lookup.data().email;
-      }
       const cred = await auth.signInWithEmailAndPassword(email, password);
       // The onAuthStateChanged listener below performs the screen transition.
       state.user = {
@@ -402,7 +413,8 @@ loginForm.addEventListener("submit", async (e) => {
       };
     } else {
       const users = loadMockUsers();
-      const record = users[identifier.toLowerCase()];
+      const record = users[usernameKey(identifier)] ||
+        users[usernameKey(identifier.split("@")[0])];
       if (!record || record.password !== password) {
         showAuthMessage("Invalid username or password. New here? Create an account.");
         return;
@@ -414,7 +426,7 @@ loginForm.addEventListener("submit", async (e) => {
       setTimeout(enterApp, 1400);
     }
   } catch (err) {
-    showAuthMessage(friendlyAuthError(err));
+    showAuthMessage(friendlyAuthError(err, identifier));
   } finally {
     if (button) button.disabled = false;
   }
@@ -426,11 +438,14 @@ loginForm.addEventListener("submit", async (e) => {
 signupForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const username = $("#signup-username").value.trim();
-  const email = $("#signup-email").value.trim();
   const password = $("#signup-password").value;
 
-  if (!username || !email || !password) {
-    showAuthMessage("Please fill in every field.");
+  if (!username || !password) {
+    showAuthMessage("Choose a username and a password.");
+    return;
+  }
+  if (!USERNAME_PATTERN.test(username)) {
+    showAuthMessage("Usernames are 3-20 characters: letters, numbers, _ . or -");
     return;
   }
   if (password.length < 6) {
@@ -445,16 +460,9 @@ signupForm.addEventListener("submit", async (e) => {
     if (isFirebaseReady && auth) {
       // Don't let the auth listener jump into the app mid-signup.
       suppressAuthListener = true;
-      const cred = await auth.createUserWithEmailAndPassword(email, password);
+      const cred = await auth.createUserWithEmailAndPassword(usernameToEmail(username), password);
       await cred.user.updateProfile({ displayName: username });
-
       await usersCollection.doc(cred.user.uid).set(defaultUserData(username));
-      // Public username -> email map so people can log in with a username.
-      try {
-        await usernamesCollection.doc(username.toLowerCase()).set({ email, uid: cred.user.uid });
-      } catch (err) {
-        console.warn("Could not claim username:", err);
-      }
 
       await auth.signOut();
       signupForm.reset();
@@ -463,13 +471,13 @@ signupForm.addEventListener("submit", async (e) => {
       setTimeout(() => { suppressAuthListener = false; }, 1000);
     } else {
       const users = loadMockUsers();
-      const key = username.toLowerCase();
+      const key = usernameKey(username);
       if (users[key]) {
         showAuthMessage("That username is already taken.");
         return;
       }
       const uid = `local_${Date.now()}`;
-      users[key] = { uid, displayName: username, email, password };
+      users[key] = { uid, displayName: username, password };
       saveLocalJson(MOCK_USERS_KEY, users);
       saveLocalJson(userDataKey(uid), defaultUserData(username));
 
@@ -479,11 +487,12 @@ signupForm.addEventListener("submit", async (e) => {
     }
   } catch (err) {
     suppressAuthListener = false;
-    showAuthMessage(friendlyAuthError(err));
+    showAuthMessage(friendlyAuthError(err, username));
   } finally {
     if (button) button.disabled = false;
   }
 });
+
 // ============================================================
 // Forgot password
 // ============================================================
@@ -491,7 +500,7 @@ forgotForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const identifier = $("#forgot-identifier").value.trim();
   if (!identifier) {
-    showAuthMessage("Enter your username or email.");
+    showAuthMessage("Enter your username.");
     return;
   }
 
@@ -499,23 +508,13 @@ forgotForm.addEventListener("submit", async (e) => {
   if (button) button.disabled = true;
 
   try {
-    let email = identifier;
-
+    // Username-only accounts have no inbox, so the request goes to the
+    // admin (and is recorded in Firestore for them to action).
     if (isFirebaseReady && auth) {
-      if (!identifier.includes("@") && usernamesCollection) {
-        const lookup = await usernamesCollection.doc(identifier.toLowerCase()).get();
-        if (!lookup.exists) {
-          showAuthMessage("No account found with that username.");
-          return;
-        }
-        email = lookup.data().email;
-      }
-
-      // Log the request for the admin dashboard.
       try {
         await resetRequestsCollection.add({
-          identifier,
-          email,
+          username: identifier.includes("@") ? identifier.split("@")[0] : identifier,
+          email: identifier.includes("@") ? identifier : usernameToEmail(identifier),
           requestedAt: firebase.firestore.FieldValue.serverTimestamp(),
           status: "pending",
           resolved: false
@@ -524,39 +523,58 @@ forgotForm.addEventListener("submit", async (e) => {
         console.warn("Could not log reset request:", err);
       }
 
-      await auth.sendPasswordResetEmail(email);
-      forgotForm.reset();
-      showLoginForm();
-      showAuthMessage(`Password reset email sent to ${email}.`, true);
+      // Real email addresses can still use Firebase's own reset mail.
+      if (identifier.includes("@") && !isSyntheticEmail(identifier)) {
+        await auth.sendPasswordResetEmail(identifier);
+        forgotForm.reset();
+        showLoginForm();
+        showAuthMessage(`Password reset email sent to ${identifier}.`, true);
+      } else {
+        forgotForm.reset();
+        showLoginForm();
+        showAuthMessage(
+          "Reset request sent to the admin. They will reset your password shortly.",
+          true
+        );
+      }
     } else {
       const users = loadMockUsers();
-      const record = users[identifier.toLowerCase()];
+      const record = users[usernameKey(identifier)];
       if (!record) {
         showAuthMessage("No account found. Create one first.");
         return;
       }
+      const queue = loadLocalJson("gamesite_reset_requests", []);
+      queue.push({ username: record.displayName, time: Date.now(), status: "pending" });
+      saveLocalJson("gamesite_reset_requests", queue);
       forgotForm.reset();
       showLoginForm();
-      showAuthMessage(
-        "Reset request created. In demo mode the password stays the same — sign up for a new account if needed.",
-        true
-      );
+      showAuthMessage("Reset request sent to the admin.", true);
     }
   } catch (err) {
-    showAuthMessage(friendlyAuthError(err));
+    showAuthMessage(friendlyAuthError(err, identifier));
   } finally {
     if (button) button.disabled = false;
   }
 });
 
-function friendlyAuthError(err) {
+function friendlyAuthError(err, identifier) {
   const code = (err && err.code) || "";
-  if (code.includes("user-not-found")) return "No account found with those details.";
+  const byUsername = !String(identifier || "").includes("@");
+
+  if (code.includes("user-not-found")) {
+    return byUsername ? "No account with that username." : "No account found with those details.";
+  }
   if (code.includes("wrong-password") || code.includes("invalid-credential")) return "Incorrect password.";
-  if (code.includes("email-already-in-use")) return "That email is already registered.";
-  if (code.includes("invalid-email")) return "That email address looks invalid.";
+  if (code.includes("email-already-in-use")) {
+    return byUsername ? "That username is already taken." : "That email is already registered.";
+  }
+  if (code.includes("invalid-email")) {
+    return byUsername ? "That username has characters that aren't allowed." : "That email address looks invalid.";
+  }
   if (code.includes("too-many-requests")) return "Too many attempts. Please wait a moment.";
   if (code.includes("network-request-failed")) return "Network error. Check your connection.";
+  if (code.includes("operation-not-allowed")) return "Email/Password sign-in is not enabled in Firebase yet.";
   return (err && err.message) || "Something went wrong. Please try again.";
 }
 
