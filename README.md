@@ -1,42 +1,40 @@
-# GameSite – Steam/Discord‑style Library (Static)
+# StreamLine
 
-A single‑page, static‑site prototype that looks like a Steam library with a friends sidebar and a popup showing what friends are playing. No backend required – everything runs in the browser.
+A Steam-style game storefront, library, community chat and profile — backed by Firebase, hosted on GitHub Pages.
 
-## 📁 Project Structure
+**Live:** https://hyperionx158.github.io/StreamLine/
+
+## Features
+
+- **Store** — Steam-style hero, Special Offers with discount badges, New & Trending, Free to Play, category filtering and search. Game art comes from Steam's own CDN.
+- **Library** — vertical capsule grid with playtime tracking.
+- **Accounts** — username + password only (no email field). Firebase's Email/Password provider gets a private `<username>@streamline.local` address derived from the username.
+- **Coins** — start with 150, earn **20 coins per 10 minutes** of playtime.
+- **Points Shop** — Custom GIF Banner (1200), Profile Deco (600); purchases apply to your profile.
+- **Achievements** — six achievements tied to playtime, purchases and chat.
+- **Community chat** — Discord-style channels (`#general`, `#announcements`, `#game-nights`, `#trade`) with real messages in Firestore.
+- **Friends** — live online list and chat member list from a `presence` collection (no fake friends).
+- **Password reset** — writes a request to `passwordResetRequests`; the admin resets username accounts from the Firebase console.
+
+## Files
+
 ```
-GameSite/
-│
-├─ index.html      # Main markup (Steam‑style nav, grid, friends list, popup)
-├─ styles.css      # Dark‑theme CSS resembling Steam/ Discord
-└─ script.js       # Friends data, render logic, popup interactions
+index.html              markup and screens
+styles.css              Steam-style theme
+script.js               Firebase init, auth, store, chat, playtime, shop
+FIREBASE_SETUP_GUIDE.md console setup + security rules
 ```
 
-## 🚀 Quick Deploy to GitHub Pages
-1. **Create a new repo** on GitHub (e.g., `gamesite`).
-2. **Upload these three files** (`index.html`, `styles.css`, `script.js`) to the repo’s root.
-3. (Optional) Add a `gh-pages` branch or set the `main` branch to deploy:
-   * Go to **Settings → Pages** → Source: `main` branch / `/(root)` folder.
-4. Your site will be available at `https://<username>.github.io/gamesite/` (or `https://github.com/<username>/gamesite` if you keep it as a regular repo).
+## Firebase setup
 
-## 🛠 Customisation
-- **Add more friends** – edit the `friends` array in `script.js`.
-- **Add more games** – extend the `grid-cards` section in `index.html` or load them dynamically via JS.
-- **Change colours / fonts** – edit `styles.css`; the dark palette matches Steam’s `#23262f` background and `#7289da` accent.
-- **Make the grid fetch real games** – you could later hook this up to an API (IGDB, RAWG) or just list the HTML5/WebGL builds you host.
+See `FIREBASE_SETUP_GUIDE.md`. In short:
 
-## 📦 Hosting Your HTML5 / WebGL Games
-Because this site is static, you can host the actual game files next to it:
+1. Enable **Authentication → Email/Password**.
+2. Create a **Firestore** database.
+3. Publish the rules from the guide (collections: `users`, `chat`, `passwordResetRequests`, `presence`).
 
-| Option | How |
-|--------|-----|
-| **GitHub Pages** (same repo) | Put your `build/` or `webgl/` folder in the repo. GitHub Pages will serve it at `username.github.io/repo/game.html`. |
-| **Netlify** | Drag‑and‑drop the folder or connect the repo; Netlify gives you a free custom domain and instant rollbacks. |
-| **Itch.io** | Upload WebGL/HTML5 exports to itch.io; you get a subdomain (`game.itch.io/name`) and can point a custom domain. |
+Without reachable Firebase the site falls back to local demo mode (`DemoUser` / `demo123`), which still exercises every feature.
 
-## 🤝 Friend System (demo)
-- The left sidebar lists four example friends.
-- Click a friend → a modal pops up showing their avatar, online/offline status, and the game they’re currently playing.
-- You can expand this to fetch real Steam data via the Steam Web API (requires an API key) if you need live data.
+## Hosting games
 
-## 📄 License
-Free to use and modify. If you build on this, credit is appreciated but not required.
+The store currently links to Steam catalogue entries. To host your own games (planned on Cloudflare), point a game's `Play` action at your hosted build instead of starting the playtime tracker.

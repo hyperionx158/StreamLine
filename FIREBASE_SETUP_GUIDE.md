@@ -68,6 +68,12 @@ service cloud.firestore {
       allow create: if true;
       allow read: if request.auth != null;
     }
+
+    // Online presence (powers the Friends list and chat member list)
+    match /presence/{userId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
   }
 }
 ```

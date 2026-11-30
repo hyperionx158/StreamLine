@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GameSite - Library</title>
+  <title>StreamLine</title>
   <!-- Firebase SDKs -->
   <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.6.0/firebase-auth-compat.js"></script>
@@ -13,240 +13,299 @@
 </head>
 <body>
 
-  <!-- Firebase is initialised once, in script.js. -->
-
   <!-- ==========================
-     LOGIN SCREEN
+       LOGIN
   ========================== -->
-  <section id="login-screen" class="full-screen">
-    <div class="login-box">
+  <section id="login-screen" class="login-screen">
+    <div class="login-box mode-login">
       <div class="login-header">
-        <img src="https://static.steamstatic.com/public/images/msg_steam.png" alt="GameSite Logo" class="login-logo">
-        <h1>GameSite</h1>
+        <div class="brand-mark"><i class="fa-solid fa-gamepad"></i></div>
+        <h1>STREAMLINE</h1>
         <div class="mode-indicator"></div>
       </div>
-      
-      <!-- Login Form -->
-      <form id="login-form">
+
+      <form id="login-form" class="auth-form">
         <div class="form-group">
           <label for="login-username">Username</label>
           <input type="text" id="login-username" name="username" placeholder="Enter your username" autocomplete="username" required>
         </div>
         <div class="form-group">
           <label for="login-password">Password</label>
-          <input type="password" id="login-password" name="password" placeholder="••••••••" required>
+          <input type="password" id="login-password" name="password" placeholder="Password" autocomplete="current-password" required>
         </div>
-        <button type="submit" class="btn-login">LOG IN</button>
+        <button type="submit" class="btn-primary">Sign in</button>
       </form>
+
       <div class="login-links">
-        <a href="#" class="forgot-password-link">Forgot password?</a>
-        <span style="margin-left:1rem;">|</span>
-        <a href="#" class="signup-link">Create account</a>
+        <a href="#" class="forgot-password-link">Forgot your password?</a>
+        <span class="link-sep">•</span>
+        <a href="#" class="signup-link">Create a free account</a>
       </div>
-      
-      <!-- Signup Form (initially hidden) -->
-      <form id="signup-form" class="auth-form signup-form" style="display:none; margin-top:1.5rem;">
-        <h3 style="text-align:center; margin-bottom:1rem; color:var(--steam-accent);">Create Account</h3>
+
+      <form id="signup-form" class="auth-form signup-form" style="display:none;">
         <div class="form-group">
-          <label for="signup-username">Username</label>
-          <input type="text" id="signup-username" placeholder="Choose a username" autocomplete="username" required>
+          <label for="signup-username">Choose a username</label>
+          <input type="text" id="signup-username" placeholder="3-20 characters" autocomplete="username" required>
         </div>
         <div class="form-group">
-          <label for="signup-password">Password</label>
-          <input type="password" id="signup-password" placeholder="••••••••" minlength="6" autocomplete="new-password" required>
+          <label for="signup-password">Choose a password</label>
+          <input type="password" id="signup-password" placeholder="At least 6 characters" minlength="6" autocomplete="new-password" required>
         </div>
-        <p style="font-size:0.75rem;color:var(--steam-muted);text-align:center;margin-top:-0.5rem;">
-          No email needed — your username is your login.
-        </p>
-        <button type="submit" class="btn-login" style="width:100%; margin-top:1rem;">CREATE ACCOUNT</button>
-        <div style="text-align:center; margin-top:1rem; font-size:0.85rem; color:var(--steam-muted);">
-          Already have an account? <a href="#" id="login-link-from-signup">Log in</a>
-        </div>
+        <button type="submit" class="btn-primary">Create account</button>
+        <p class="form-note">No email needed — your username is your login.</p>
+        <div class="form-foot">Already have an account? <a href="#" id="login-link-from-signup">Sign in</a></div>
       </form>
-      
-      <!-- Forgot Password Form (initially hidden) -->
-      <form id="forgot-password-form" class="auth-form forgot-form" style="display:none; margin-top:1.5rem;">
-        <h3 style="text-align:center; margin-bottom:1rem; color:var(--steam-accent);">Forgot Password</h3>
-        <p style="text-align:center; margin-bottom:1rem; color:var(--steam-muted);">Enter your username and we'll send a reset request to the site admin.</p>
+
+      <form id="forgot-password-form" class="auth-form forgot-form" style="display:none;">
+        <p class="form-note" style="text-align:center;margin-bottom:1rem;">
+          Enter your username and a reset request will be sent to the site admin.
+        </p>
         <div class="form-group">
           <label for="forgot-identifier">Username</label>
-          <input type="text" id="forgot-identifier" placeholder="Enter your username" autocomplete="username" required>
+          <input type="text" id="forgot-identifier" placeholder="Your username" autocomplete="username" required>
         </div>
-        <button type="submit" class="btn-login" style="width:100%; margin-top:1rem;">SEND RESET REQUEST</button>
-        <div style="text-align:center; margin-top:1rem;">
-          <a href="#" id="back-to-login-from-forgot">Back to login</a>
-        </div>
+        <button type="submit" class="btn-primary">Send reset request</button>
+        <div class="form-foot"><a href="#" id="back-to-login-from-forgot">Back to sign in</a></div>
       </form>
-      
-      <div id="auth-error" style="margin-top:1rem;color:#e74c3c;font-size:0.8rem;display:none;"></div>
+
+      <div id="auth-error" class="auth-error"></div>
     </div>
+    <p class="login-footer">© StreamLine · A Steam-style store, library and community</p>
   </section>
 
   <!-- ==========================
-     LOADING SCREEN
+       LOADING
   ========================== -->
-  <section id="loading-screen" class="full-screen" style="display:none;">
+  <section id="loading-screen" class="login-screen" style="display:none;">
     <div class="loading-box">
-      <div class="account-info">
-        <img id="account-avatar" src="" alt="Account Avatar" class="account-avatar">
-        <span id="account-name" class="account-name"></span>
-      </div>
-      <div class="loading-text">Loading…</div>
-      <div class="loading-bar">
-        <div class="loading-progress"></div>
-      </div>
+      <img id="account-avatar" src="" alt="" class="account-avatar">
+      <span id="account-name" class="account-name"></span>
+      <div class="spinner"></div>
+      <div class="loading-text">Signing in…</div>
     </div>
   </section>
 
   <!-- ==========================
-     MAIN APP (STORE / LIBRARY / COMMUNITY / PROFILE)
+       MAIN APP
   ========================== -->
-  <section id="main-app" class="full-screen">
+  <section id="main-app" style="display:none;">
 
-    <!-- Top navigation bar -->
-    <nav class="top-bar">
-      <div class="logo">GameSite</div>
-      <div class="search-bar">
-        <input type="text" placeholder="Search games...">
-        <button><i class="fas fa-search"></i></button>
-      </div>
-      <div class="nav-links">
-        <a href="#" class="nav-item active" data-section="store">Store</a>
-        <a href="#" class="nav-item" data-section="library">Library</a>
-        <a href="#" class="nav-item" data-section="community">Community</a>
-        <a href="#" class="nav-item" data-section="profile">Profile</a>
-      </div>
-      <div class="user-bar">
-        <img id="top-avatar" src="" alt="User" class="user-avatar">
-        <span id="top-name" class="user-name">YourName</span>
-        <div class="user-dropdown">
-          <a href="#" class="dropdown-item" id="profile-link">Profile</a>
-          <a href="#" class="dropdown-item" id="achievements-link">Achievements</a>
-          <a href="#" class="dropdown-item" id="shop-link">Shop</a>
-          <a href="#" class="dropdown-item" id="logout-btn">Logout</a>
-        </div>
-      </div>
-    </nav>
+    <!-- Global nav -->
+    <header class="global-header">
+      <div class="global-header-inner">
+        <a href="#" class="brand" data-section="store">
+          <span class="brand-mark small"><i class="fa-solid fa-gamepad"></i></span>
+          <span>STREAMLINE</span>
+        </a>
 
-    <!-- Main content area -->
-    <div class="main-container">
-
-      <!-- Left sidebar: Library & Friends -->
-      <aside class="sidebar">
-        <div class="sidebar-header">
-          <h3>LIBRARY</h3>
-        </div>
-        <nav class="sidebar-nav">
-          <a href="#" class="active">All Games</a>
-          <a href="#">Played</a>
-          <a href="#">Wishlist</a>
-          <a href="#">Categories</a>
+        <nav class="global-nav">
+          <a href="#" class="nav-item active" data-section="store">STORE</a>
+          <a href="#" class="nav-item" data-section="library">LIBRARY</a>
+          <a href="#" class="nav-item" data-section="community">COMMUNITY</a>
+          <a href="#" class="nav-item" data-section="profile">PROFILE</a>
         </nav>
 
-        <div class="sidebar-header" style="margin-top: 2rem;">
-          <h3>FRIENDS</h3>
-        </div>
-        <div id="friends-list" class="friends-list"></div>
-      </aside>
-
-      <!-- Right main area: Dynamic sections -->
-      <main class="main-content">
-        <!-- Store Section -->
-        <section id="store-section" class="game-grid">
-          <h2>STORE</h2>
-          <div class="grid-cards" id="game-grid">
-            <!-- Games will be injected by JS -->
+        <div class="header-right">
+          <div class="search-bar">
+            <input type="text" id="search-input" placeholder="Search the store">
+            <button id="search-btn" aria-label="Search"><i class="fas fa-search"></i></button>
           </div>
-          <div class="store-filters">
-            <span>Top Rated</span>
-            <span>Most Played</span>
-            <span>New Releases</span>
+          <div class="wallet-chip" title="Coins earned by playing">
+            <i class="fa-solid fa-coins"></i>
+            <span id="coin-balance">0</span>
           </div>
-        </section>
-
-        <!-- Library Section -->
-        <section id="library-section" class="game-grid" style="display:none;">
-          <h2>LIBRARY</h2>
-          <div class="grid-cards" id="library-grid">
-        </section>
-
-        <!-- Community/Chat Section -->
-        <section id="chat-section" class="chat-area" style="display:none;">
-          <div class="chat-header">
-            <h2>Discord-like Chat</h2>
-            <span class="chat-close">×</span>
-          </div>
-          <div class="chat-sidebar">
-            <div class="channel active">
-              <i class="fas fa-circle"></i>
-              <span>General</span>
+          <div class="user-bar" id="user-bar">
+            <img id="top-avatar" src="" alt="" class="user-avatar">
+            <span id="top-name" class="user-name">Player</span>
+            <i class="fas fa-caret-down"></i>
+            <div class="user-dropdown">
+              <a href="#" class="dropdown-item" id="profile-link">Profile</a>
+              <a href="#" class="dropdown-item" id="achievements-link">Achievements</a>
+              <a href="#" class="dropdown-item" id="shop-link">Points Shop</a>
+              <a href="#" class="dropdown-item" id="logout-btn">Sign out</a>
             </div>
-            <div class="channel">
-              <i class="fas fa-circle"></i>
-              <span>Announcements</span>
-            </div>
-            <div class="channel">
-              <i class="fas fa-circle"></i>
-              <span>Game Nights</span>
-            </div>
-          </div>
-          <div class="chat-main">
-            <div class="chat-messages" id="chat-messages">
-              <div class="message system">
-                <span>Welcome to GameSite Chat!</span>
-              </div>
-            </div>
-            <div class="chat-input-area">
-              <input type="text" id="chat-input" placeholder="Type a message…" />
-              <button class="chat-send">Send</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- Profile Section -->
-        <section id="profile-section" class="profile-area" style="display:none;">
-          <h2>Profile</h2>
-          <div class="profile-container">
-            <div class="profile-header">
-              <img id="profile-avatar" src="" alt="Profile Avatar" class="profile-avatar-large">
-              <div>
-                <span id="profile-name" class="profile-name"></span>
-                <span id="profile-coins" class="profile-coins"></span>
-              </div>
-            </div>
-            <div class="profile-tabs">
-              <button class="tab-active" data-tab="info">Info</button>
-              <button class="tab-btn" data-tab="achievements">Achievements</button>
-              <button class="tab-btn" data-tab="shop">Shop</button>
-            </div>
-            <div id="profile-content" style="margin-top:1rem;"></div>
-          </div>
-        </section>
-
-        <!-- Achievements Modal -->
-        <div id="achievements-modal" class="modal" style="display:none;">
-          <div class="modal-content">
-            <span class="modal-close">&times;</span>
-            <h3>Achievements</h3>
-            <div id="achievements-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:1rem;margin-top:1rem;"></div>
           </div>
         </div>
+      </div>
+    </header>
 
-        <!-- Shop Modal -->
-        <div id="shop-modal" class="modal" style="display:none;">
-          <div class="modal-content">
-            <span class="modal-close">&times;</span>
-            <h3>Cosmetic Shop</h3>
-            <div id="shop-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem;margin-top:1rem;"></div>
-            <div id="purchase-result" style="margin-top:1rem;font-size:0.8rem;"></div>
-          </div>
-        </div>
-      </main>
+    <!-- Store sub-nav -->
+    <div class="sub-nav" id="store-subnav">
+      <a href="#" class="sub-nav-item active" data-shelf="all">Your Store</a>
+      <a href="#" class="sub-nav-item" data-shelf="new">New &amp; Noteworthy</a>
+      <a href="#" class="sub-nav-item" data-shelf="categories">Categories</a>
+      <a href="#" class="sub-nav-item" data-shelf="points">Points Shop</a>
+      <a href="#" class="sub-nav-item" data-shelf="free">Free to Play</a>
     </div>
 
-    <!-- Playtime / reward indicator -->
-    <div id="playtime-display"></div>
+    <main class="app-main">
 
+      <!-- ===================== STORE ===================== -->
+      <section id="store-section" class="page">
+        <div class="store-layout">
+          <div class="store-main">
+            <div class="hero">
+              <div class="hero-main" id="hero-main"></div>
+              <div class="hero-side" id="hero-side"></div>
+            </div>
+
+            <div class="shelf" id="shelf-special">
+              <div class="shelf-head">
+                <h2>Special Offers</h2>
+                <a href="#" class="shelf-more" data-shelf-more="special">See all</a>
+              </div>
+              <div class="capsule-grid" id="special-offers"></div>
+            </div>
+
+            <div class="shelf" id="shelf-new">
+              <div class="shelf-head">
+                <h2>New &amp; Trending</h2>
+              </div>
+              <div class="capsule-grid" id="new-releases"></div>
+            </div>
+
+            <div class="shelf" id="shelf-free">
+              <div class="shelf-head">
+                <h2>Free to Play</h2>
+              </div>
+              <div class="capsule-grid" id="free-games"></div>
+            </div>
+          </div>
+
+          <aside class="store-side">
+            <div class="side-panel">
+              <h3>Browse Categories</h3>
+              <div class="category-list" id="category-list"></div>
+            </div>
+
+            <div class="side-panel friends-panel">
+              <h3>Friends <span class="muted" id="friends-count"></span></h3>
+              <div id="friends-list" class="friends-list"></div>
+            </div>
+
+            <div class="side-panel wallet-panel">
+              <h3>Your Wallet</h3>
+              <div class="wallet-big"><i class="fa-solid fa-coins"></i> <span id="store-coins">0</span></div>
+              <p class="muted small">Earn 20 coins for every 10 minutes you play. Spend them in the Points Shop.</p>
+              <button class="btn-store" id="open-shop-from-wallet">Open Points Shop</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ===================== LIBRARY ===================== -->
+      <section id="library-section" class="page" style="display:none;">
+        <div class="page-head">
+          <h2>Your Library</h2>
+          <div class="library-stats" id="library-stats"></div>
+        </div>
+        <div class="library-grid" id="library-grid"></div>
+      </section>
+
+      <!-- ===================== COMMUNITY (CHAT) ===================== -->
+      <section id="community-section" class="page chat-page" style="display:none;">
+        <div class="chat-shell">
+          <aside class="chat-sidebar">
+            <div class="chat-brand">STREAMLINE CHAT</div>
+            <div class="channel-group">
+              <div class="group-label">Text Channels</div>
+              <div class="channel active" data-channel="general"><span class="hash">#</span> general</div>
+              <div class="channel" data-channel="announcements"><span class="hash">#</span> announcements</div>
+              <div class="channel" data-channel="game-nights"><span class="hash">#</span> game-nights</div>
+              <div class="channel" data-channel="trade"><span class="hash">#</span> trade</div>
+            </div>
+            <div class="channel-group">
+              <div class="group-label">Your Account</div>
+              <div class="chat-me">
+                <img id="chat-avatar" src="" alt="">
+                <span id="chat-name">Player</span>
+              </div>
+            </div>
+          </aside>
+
+          <section class="chat-main">
+            <header class="chat-header">
+              <div>
+                <h2><span class="hash">#</span> <span id="chat-topic">general</span></h2>
+                <p class="muted small" id="chat-subtitle">Talk about anything StreamLine.</p>
+              </div>
+              <div class="chat-header-actions">
+                <span class="muted small" id="chat-online"></span>
+              </div>
+            </header>
+
+            <div class="chat-messages" id="chat-messages"></div>
+
+            <div class="chat-input-area">
+              <span class="plus"><i class="fas fa-plus-circle"></i></span>
+              <input type="text" id="chat-input" placeholder="Message #general" autocomplete="off">
+              <button class="chat-send" id="chat-send" aria-label="Send"><i class="fas fa-paper-plane"></i></button>
+            </div>
+          </section>
+
+          <aside class="chat-members">
+            <div class="group-label">Online — <span id="members-count">0</span></div>
+            <div id="chat-members-list"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ===================== PROFILE ===================== -->
+      <section id="profile-section" class="page" style="display:none;">
+        <div class="profile-banner" id="profile-banner">
+          <div class="profile-banner-overlay"></div>
+        </div>
+        <div class="profile-head">
+          <div class="profile-avatar-wrap">
+            <img id="profile-avatar" src="" alt="" class="profile-avatar-large">
+            <span class="profile-level" id="profile-level">1</span>
+          </div>
+          <div class="profile-identity">
+            <span id="profile-name" class="profile-name">Player</span>
+            <span id="profile-status" class="profile-status">Online</span>
+            <div class="profile-meta">
+              <span id="profile-coins" class="profile-coins">0 coins</span>
+              <span class="dot">•</span>
+              <span id="profile-playtime" class="muted">0.0 hrs on record</span>
+            </div>
+          </div>
+          <div class="profile-actions">
+            <button class="btn-store" id="profile-shop-btn"><i class="fa-solid fa-store"></i> Points Shop</button>
+          </div>
+        </div>
+
+        <div class="profile-tabs">
+          <button class="tab-active" data-tab="info">Profile</button>
+          <button data-tab="achievements">Achievements</button>
+          <button data-tab="cosmetics">Cosmetics</button>
+        </div>
+        <div id="profile-content" class="profile-content"></div>
+      </section>
+
+      <!-- Achievements modal -->
+      <div id="achievements-modal" class="modal" style="display:none;">
+        <div class="modal-content">
+          <span class="modal-close">&times;</span>
+          <h3>All Achievements</h3>
+          <div id="achievements-list" class="achievements-grid"></div>
+        </div>
+      </div>
+
+      <!-- Points Shop modal -->
+      <div id="shop-modal" class="modal" style="display:none;">
+        <div class="modal-content shop-modal-content">
+          <span class="modal-close">&times;</span>
+          <div class="shop-head">
+            <h3>Points Shop</h3>
+            <div class="wallet-chip large"><i class="fa-solid fa-coins"></i> <span id="shop-coins">0</span></div>
+          </div>
+          <div id="shop-list" class="shop-grid"></div>
+          <div id="purchase-result" class="purchase-result"></div>
+        </div>
+      </div>
+    </main>
+
+    <div id="playtime-display"></div>
   </section>
 
   <script src="script.js"></script>

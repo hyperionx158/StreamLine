@@ -1,5 +1,5 @@
 // ============================================================
-// StreamLine / GameSite — application script
+// StreamLine — application script
 // ============================================================
 
 // ---------- Firebase configuration ----------
@@ -32,6 +32,7 @@ try {
 const usersCollection = isFirebaseReady ? db.collection("users") : null;
 const resetRequestsCollection = isFirebaseReady ? db.collection("passwordResetRequests") : null;
 const chatCollection = isFirebaseReady ? db.collection("chat") : null;
+const presenceCollection = isFirebaseReady ? db.collection("presence") : null;
 
 // ---------- DOM shortcuts ----------
 const $ = (sel) => document.querySelector(sel);
@@ -43,13 +44,13 @@ const loadingScreen = $("#loading-screen");
 const mainApp = $("#main-app");
 const loginBox = $(".login-box");
 
-// Auth forms
+// Auth
 const loginForm = $("#login-form");
 const signupForm = $("#signup-form");
 const forgotForm = $("#forgot-password-form");
 const authError = $("#auth-error");
 
-// Main app chrome
+// Chrome
 const navItems = $$(".nav-item");
 const accountAvatar = $("#account-avatar");
 const accountName = $("#account-name");
@@ -57,8 +58,7 @@ const topAvatar = $("#top-avatar");
 const topName = $("#top-name");
 const playtimeDisplay = $("#playtime-display");
 
-const DEFAULT_AVATAR = "https://static.steamstatic.com/public/images/msg_steam.png";
-
+// ---------- Account helpers ----------
 // Firebase's Email/Password provider needs an address. Accounts are
 // username-only, so we derive a private address from the username.
 const ACCOUNT_EMAIL_DOMAIN = "streamline.local";
@@ -77,6 +77,20 @@ function isSyntheticEmail(email) {
 
 const USERNAME_PATTERN = /^[a-zA-Z0-9_.-]{3,20}$/;
 
+// Local letter avatars — no placeholder image services.
+function avatarFor(name) {
+  const letter = (String(name || "?").trim().charAt(0) || "?").toUpperCase();
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="#417a9b"/><stop offset="1" stop-color="#66c0f4"/>` +
+    `</linearGradient></defs>` +
+    `<rect width="96" height="96" fill="url(#g)"/>` +
+    `<text x="48" y="63" font-family="Arial, Helvetica, sans-serif" font-size="46" ` +
+    `font-weight="bold" fill="#0d2233" text-anchor="middle">${letter}</text></svg>`;
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
 // ---------- Constants ----------
 const REWARD_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 const REWARD_AMOUNT = 20;
@@ -86,48 +100,73 @@ const SHOP_ITEMS = [
   {
     id: "gif_banner",
     name: "Custom GIF Banner",
-    description: "Animated profile banner",
+    description: "An animated banner across the top of your profile.",
     price: 1200,
-    image: "https://picsum.photos/seed/banner/160/160"
+    preview: "gif-banner",
+    icon: "fa-image",
+    effect: "banner"
   },
   {
     id: "profile_deco",
     name: "Profile Deco",
-    description: "Decorate your profile",
+    description: "A shifting colour treatment for your profile banner.",
     price: 600,
-    image: "https://picsum.photos/seed/deco/160/160"
+    preview: "profile-deco",
+    icon: "fa-wand-magic-sparkles",
+    effect: "deco"
   }
 ];
 
 const ACHIEVEMENTS = [
-  { id: "first_login", name: "Welcome Aboard", desc: "Create or log into your account" },
-  { id: "first_play", name: "Getting Started", desc: "Start playing a game" },
-  { id: "ten_minutes", name: "Dedicated", desc: "Play for 10 minutes" },
-  { id: "one_hour", name: "Marathoner", desc: "Play for 1 hour" },
-  { id: "first_purchase", name: "Fashionista", desc: "Buy a cosmetic item" },
-  { id: "first_message", name: "Say Hello", desc: "Send your first chat message" }
+  { id: "first_login", name: "Welcome Aboard", desc: "Create or sign into your account.", icon: "fa-door-open" },
+  { id: "first_play", name: "Getting Started", desc: "Launch a game from your library.", icon: "fa-play" },
+  { id: "ten_minutes", name: "Dedicated", desc: "Play for 10 minutes.", icon: "fa-clock" },
+  { id: "one_hour", name: "Marathoner", desc: "Play for one hour.", icon: "fa-hourglass-half" },
+  { id: "first_purchase", name: "Fashionista", desc: "Buy an item from the Points Shop.", icon: "fa-shirt" },
+  { id: "first_message", name: "Say Hello", desc: "Send a message in community chat.", icon: "fa-comment" }
 ];
 
+const steamImg = (appid, file) =>
+  `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/${file}`;
+
 const GAMES = [
-  { id: "neon-drift", title: "Neon Drift", image: "https://picsum.photos/seed/neondrift/400/225" },
-  { id: "castle-siege", title: "Castle Siege", image: "https://picsum.photos/seed/castle/400/225" },
-  { id: "pixel-quest", title: "Pixel Quest", image: "https://picsum.photos/seed/pixelquest/400/225" },
-  { id: "star-harbor", title: "Star Harbor", image: "https://picsum.photos/seed/starharbor/400/225" },
-  { id: "deep-signal", title: "Deep Signal", image: "https://picsum.photos/seed/deepsignal/400/225" },
-  { id: "tiny-kingdoms", title: "Tiny Kingdoms", image: "https://picsum.photos/seed/tinykingdoms/400/225" }
+  { appid: 730, title: "Counter-Strike 2", price: 0, discount: 0, year: 2023, tags: ["Free to Play", "FPS", "Multiplayer"], featured: true },
+  { appid: 570, title: "Dota 2", price: 0, discount: 0, year: 2013, tags: ["Free to Play", "MOBA", "Strategy"], featured: true },
+  { appid: 1172470, title: "Apex Legends", price: 0, discount: 0, year: 2020, tags: ["Free to Play", "Battle Royale", "FPS"], featured: true },
+  { appid: 230410, title: "Warframe", price: 0, discount: 0, year: 2013, tags: ["Free to Play", "Action", "RPG"] },
+  { appid: 1085660, title: "Destiny 2", price: 0, discount: 0, year: 2019, tags: ["Free to Play", "FPS", "RPG"] },
+  { appid: 440, title: "Team Fortress 2", price: 0, discount: 0, year: 2007, tags: ["Free to Play", "FPS", "Class-Based"] },
+  { appid: 271590, title: "Grand Theft Auto V", price: 29.99, discount: 60, year: 2015, tags: ["Open World", "Action", "Multiplayer"] },
+  { appid: 292030, title: "The Witcher 3: Wild Hunt", price: 39.99, discount: 75, year: 2015, tags: ["RPG", "Open World", "Story Rich"] },
+  { appid: 1245620, title: "ELDEN RING", price: 59.99, discount: 30, year: 2022, tags: ["Souls-like", "Open World", "RPG"] },
+  { appid: 1091500, title: "Cyberpunk 2077", price: 59.99, discount: 50, year: 2020, tags: ["RPG", "Open World", "Sci-fi"] },
+  { appid: 1086940, title: "Baldur's Gate 3", price: 59.99, discount: 10, year: 2023, tags: ["RPG", "Turn-Based", "Story Rich"] },
+  { appid: 252490, title: "Rust", price: 39.99, discount: 50, year: 2018, tags: ["Survival", "Multiplayer", "Open World"] },
+  { appid: 1145360, title: "Hades", price: 24.99, discount: 40, year: 2020, tags: ["Roguelike", "Action", "Great Soundtrack"] },
+  { appid: 413150, title: "Stardew Valley", price: 14.99, discount: 0, year: 2016, tags: ["Farming Sim", "RPG", "Pixel Graphics"] },
+  { appid: 105600, title: "Terraria", price: 9.99, discount: 50, year: 2011, tags: ["Sandbox", "Adventure", "2D"] },
+  { appid: 367520, title: "Hollow Knight", price: 14.99, discount: 0, year: 2017, tags: ["Metroidvania", "2D", "Difficult"] }
 ];
+
+const CATEGORIES = ["Action", "Adventure", "RPG", "Strategy", "FPS", "Free to Play", "Open World", "Multiplayer"];
 
 // ---------- Runtime state ----------
 let suppressAuthListener = false;
 
 const state = {
   user: null,          // { uid, displayName, photoURL }
-  data: null,          // { coins, purchasedCosmetics, achievements, playTime, playSeconds }
-  chatUnsubscribe: null,
+  data: null,          // profile document
   demoTimer: null,
   playingGame: null,
   sessionPlayMs: 0,
-  sessionCoins: 0
+  chatUnsubscribe: null,
+  chatPresenceUnsub: null,
+  presenceTimer: null,
+  presence: [],
+  channel: "general",
+  chatMessages: [],
+  localChat: {},
+  storeFilter: null
 };
 
 // ============================================================
@@ -140,11 +179,21 @@ function formatDuration(ms) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+function formatHours(ms) {
+  return ((ms || 0) / 3600000).toFixed(1);
+}
+
+function money(value) {
+  return `$${value.toFixed(2)}`;
+}
+
 function showAuthMessage(message, isSuccess) {
   if (!authError) return;
   authError.textContent = message;
   authError.style.display = "block";
   authError.style.color = isSuccess ? "var(--success-green)" : "var(--error-red)";
+  authError.style.borderLeftColor = isSuccess ? "var(--success-green)" : "var(--error-red)";
+  authError.style.background = isSuccess ? "rgba(164, 208, 7, 0.1)" : "rgba(224, 82, 82, 0.12)";
 }
 
 function hideAuthMessage() {
@@ -153,8 +202,29 @@ function hideAuthMessage() {
   authError.textContent = "";
 }
 
+const CAN_SCROLL = typeof navigator !== "undefined" && !/jsdom/i.test(navigator.userAgent || "");
+
+function scrollTopSmooth() {
+  if (CAN_SCROLL) window.scrollTo({ top: 0, behavior: "smooth" });
+  else document.documentElement.scrollTop = 0;
+}
+
+function scrollToEl(el, block) {
+  if (!el) return;
+  if (CAN_SCROLL) el.scrollIntoView({ behavior: "smooth", block: block || "start" });
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 // ============================================================
-// Auth form switching (this is the part that was broken)
+// Auth form switching
 // ============================================================
 function setAuthMode(mode) {
   if (!loginBox) return;
@@ -169,8 +239,8 @@ function showLoginForm() {
   forgotForm.style.display = "none";
   setAuthMode("login");
   hideAuthMessage();
-  const usernameField = $("#login-username");
-  if (usernameField) usernameField.focus();
+  const field = $("#login-username");
+  if (field) field.focus();
 }
 
 function showSignupForm() {
@@ -195,8 +265,6 @@ function showForgotPasswordForm() {
   if (field) field.focus();
 }
 
-// Direct listeners on the exact links that exist in index.html.
-// (Using ids, not fragile descendant selectors.)
 const signupLink = $(".signup-link");
 if (signupLink) {
   signupLink.addEventListener("click", (e) => {
@@ -235,16 +303,16 @@ if (backFromForgot) {
 function showLoginScreen() {
   mainApp.style.display = "none";
   loadingScreen.style.display = "none";
-  loginScreen.style.display = "block";
+  loginScreen.style.display = "flex";
   showLoginForm();
 }
 
 function showLoadingScreen(displayName, photoURL) {
   loginScreen.style.display = "none";
   mainApp.style.display = "none";
-  loadingScreen.style.display = "block";
+  loadingScreen.style.display = "flex";
   if (accountName) accountName.textContent = displayName || "Player";
-  if (accountAvatar && photoURL) accountAvatar.src = photoURL;
+  if (accountAvatar) accountAvatar.src = photoURL || avatarFor(displayName);
 }
 
 function enterApp() {
@@ -253,31 +321,35 @@ function enterApp() {
   mainApp.style.display = "block";
 
   const name = (state.user && state.user.displayName) || "Player";
-  const photo = (state.user && state.user.photoURL) || DEFAULT_AVATAR;
+  const photo = (state.user && state.user.photoURL) || avatarFor(name);
 
-  [topAvatar, $("#profile-avatar")].forEach((img) => {
+  [topAvatar, $("#profile-avatar"), $("#chat-avatar")].forEach((img) => {
     if (img) img.src = photo;
   });
-  [topName, $("#profile-name")].forEach((el) => {
+  [topName, $("#profile-name"), $("#chat-name")].forEach((el) => {
     if (el) el.textContent = name;
   });
 
   renderCoins();
-  renderGames();
-  renderFriends();
+  renderStorefront();
+  renderLibrary();
   renderProfile("info");
   renderShop();
   renderAchievementsModal();
   initChat();
+  startPresence();
+  renderFriends();
   switchSection("store");
 }
 
 function renderCoins() {
   const coins = state.data ? state.data.coins : 0;
-  const el = $("#profile-coins");
-  if (el) el.textContent = `Coins: ${coins}`;
-  const badge = $("#coin-balance");
-  if (badge) badge.textContent = coins;
+  ["#coin-balance", "#store-coins", "#shop-coins"].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.textContent = coins;
+  });
+  const profileCoins = $("#profile-coins");
+  if (profileCoins) profileCoins.textContent = `${coins} coins`;
 }
 
 // ============================================================
@@ -317,21 +389,25 @@ function defaultUserData(displayName) {
     coins: STARTING_COINS,
     purchasedCosmetics: [],
     achievements: [],
-    playTime: 0 // total milliseconds played
+    playTime: 0,
+    sentMessage: false
   };
 }
 
 function loadLocalUserData(uid, displayName) {
-  const data = loadLocalJson(userDataKey(uid), null);
-  if (data) {
-    data.achievements = data.achievements || [];
-    data.purchasedCosmetics = data.purchasedCosmetics || [];
-    data.playTime = data.playTime || 0;
-    data.coins = typeof data.coins === "number" ? data.coins : STARTING_COINS;
-    return data;
+  const existing = loadLocalJson(userDataKey(uid), null);
+  if (existing) {
+    return {
+      displayName: existing.displayName || displayName,
+      coins: typeof existing.coins === "number" ? existing.coins : STARTING_COINS,
+      purchasedCosmetics: existing.purchasedCosmetics || [],
+      achievements: existing.achievements || [],
+      playTime: existing.playTime || 0,
+      sentMessage: !!existing.sentMessage
+    };
   }
   let fresh = defaultUserData(displayName);
-  if (uid === "demo-user") fresh = { ...fresh, coins: 5000 }; // plenty to test the shop
+  if (uid === "demo-user") fresh = { ...fresh, coins: 5000 };
   saveLocalJson(userDataKey(uid), fresh);
   return fresh;
 }
@@ -353,7 +429,8 @@ async function loadUserData() {
           coins: typeof data.coins === "number" ? data.coins : STARTING_COINS,
           purchasedCosmetics: data.purchasedCosmetics || [],
           achievements: data.achievements || [],
-          playTime: data.playTime || 0
+          playTime: data.playTime || 0,
+          sentMessage: !!data.sentMessage
         };
       }
       const fresh = defaultUserData(state.user.displayName);
@@ -384,7 +461,7 @@ function saveUserData(immediate) {
 }
 
 // ============================================================
-// Login
+// Sign in
 // ============================================================
 loginForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -399,17 +476,16 @@ loginForm.addEventListener("submit", async (e) => {
   const button = loginForm.querySelector('button[type="submit"]');
   if (button) button.disabled = true;
 
-  // A plain username is turned into its private account address.
   const email = identifier.includes("@") ? identifier : usernameToEmail(identifier);
 
   try {
     if (isFirebaseReady && auth) {
       const cred = await auth.signInWithEmailAndPassword(email, password);
-      // The onAuthStateChanged listener below performs the screen transition.
+      // The onAuthStateChanged listener performs the screen transition.
       state.user = {
         uid: cred.user.uid,
         displayName: cred.user.displayName || identifier.split("@")[0],
-        photoURL: cred.user.photoURL || DEFAULT_AVATAR
+        photoURL: cred.user.photoURL || avatarFor(identifier.split("@")[0])
       };
     } else {
       const users = loadMockUsers();
@@ -419,11 +495,11 @@ loginForm.addEventListener("submit", async (e) => {
         showAuthMessage("Invalid username or password. New here? Create an account.");
         return;
       }
-      state.user = { uid: record.uid, displayName: record.displayName, photoURL: DEFAULT_AVATAR };
+      state.user = { uid: record.uid, displayName: record.displayName, photoURL: avatarFor(record.displayName) };
       state.data = loadLocalUserData(record.uid, record.displayName);
       saveLocalJson(MOCK_SESSION_KEY, record.uid);
       showLoadingScreen(state.user.displayName, state.user.photoURL);
-      setTimeout(enterApp, 1400);
+      setTimeout(enterApp, 900);
     }
   } catch (err) {
     showAuthMessage(friendlyAuthError(err, identifier));
@@ -433,7 +509,7 @@ loginForm.addEventListener("submit", async (e) => {
 });
 
 // ============================================================
-// Sign up
+// Create account
 // ============================================================
 signupForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -458,7 +534,6 @@ signupForm.addEventListener("submit", async (e) => {
 
   try {
     if (isFirebaseReady && auth) {
-      // Don't let the auth listener jump into the app mid-signup.
       suppressAuthListener = true;
       const cred = await auth.createUserWithEmailAndPassword(usernameToEmail(username), password);
       await cred.user.updateProfile({ displayName: username });
@@ -467,7 +542,7 @@ signupForm.addEventListener("submit", async (e) => {
       await auth.signOut();
       signupForm.reset();
       showLoginForm();
-      showAuthMessage(`Account "${username}" created. You can log in now.`, true);
+      showAuthMessage(`Account "${username}" created. You can sign in now.`, true);
       setTimeout(() => { suppressAuthListener = false; }, 1000);
     } else {
       const users = loadMockUsers();
@@ -483,7 +558,7 @@ signupForm.addEventListener("submit", async (e) => {
 
       signupForm.reset();
       showLoginForm();
-      showAuthMessage(`Account "${username}" created. You can log in now.`, true);
+      showAuthMessage(`Account "${username}" created. You can sign in now.`, true);
     }
   } catch (err) {
     suppressAuthListener = false;
@@ -508,8 +583,6 @@ forgotForm.addEventListener("submit", async (e) => {
   if (button) button.disabled = true;
 
   try {
-    // Username-only accounts have no inbox, so the request goes to the
-    // admin (and is recorded in Firestore for them to action).
     if (isFirebaseReady && auth) {
       try {
         await resetRequestsCollection.add({
@@ -523,7 +596,6 @@ forgotForm.addEventListener("submit", async (e) => {
         console.warn("Could not log reset request:", err);
       }
 
-      // Real email addresses can still use Firebase's own reset mail.
       if (identifier.includes("@") && !isSyntheticEmail(identifier)) {
         await auth.sendPasswordResetEmail(identifier);
         forgotForm.reset();
@@ -532,10 +604,7 @@ forgotForm.addEventListener("submit", async (e) => {
       } else {
         forgotForm.reset();
         showLoginForm();
-        showAuthMessage(
-          "Reset request sent to the admin. They will reset your password shortly.",
-          true
-        );
+        showAuthMessage("Reset request sent to the admin. They will reset your password shortly.", true);
       }
     } else {
       const users = loadMockUsers();
@@ -588,56 +657,53 @@ function restoreDemoSession() {
   const record = Object.values(users).find((u) => u.uid === uid) ||
     (uid === "demo-user" ? { uid: "demo-user", displayName: "DemoUser" } : null);
   if (!record) return false;
-  state.user = { uid: record.uid, displayName: record.displayName, photoURL: DEFAULT_AVATAR };
+  state.user = { uid: record.uid, displayName: record.displayName, photoURL: avatarFor(record.displayName) };
   state.data = loadLocalUserData(record.uid, record.displayName);
   showLoadingScreen(state.user.displayName, state.user.photoURL);
-  setTimeout(enterApp, 900);
+  setTimeout(enterApp, 700);
   return true;
 }
 
 if (isFirebaseReady && auth) {
   auth.onAuthStateChanged(async (user) => {
+    if (suppressAuthListener) return;
     if (!user) {
       stopPlaytime();
+      stopPresence();
       state.user = null;
       state.data = null;
       showLoginScreen();
       return;
     }
-    // Skip if we already finished logging in manually.
     if (state.user && state.user.uid === user.uid && mainApp.style.display === "block") return;
+
     state.user = {
       uid: user.uid,
       displayName: user.displayName || (user.email || "").split("@")[0] || "Player",
-      photoURL: user.photoURL || DEFAULT_AVATAR
+      photoURL: user.photoURL || avatarFor(user.displayName || "Player")
     };
     state.data = await loadUserData();
     showLoadingScreen(state.user.displayName, state.user.photoURL);
-    setTimeout(enterApp, 1200);
+    setTimeout(enterApp, 1100);
   });
 } else {
-  // Demo mode: seed a demo account, then either restore a session or show login.
   const users = loadMockUsers();
-  if (!users.demouser && !users.demo) {
-    users.demouser = {
-      uid: "demo-user",
-      displayName: "DemoUser",
-      email: "demo@example.com",
-      password: "demo123"
-    };
+  if (!users.demouser) {
+    users.demouser = { uid: "demo-user", displayName: "DemoUser", password: "demo123" };
     saveLocalJson(MOCK_USERS_KEY, users);
   }
   if (!restoreDemoSession()) showLoginScreen();
 }
 
 // ============================================================
-// Logout
+// Sign out
 // ============================================================
 const logoutBtn = $("#logout-btn");
 if (logoutBtn) {
   logoutBtn.addEventListener("click", async (e) => {
     e.preventDefault();
     stopPlaytime();
+    await stopPresence();
     if (isFirebaseReady && auth) {
       try {
         await auth.signOut();
@@ -653,14 +719,14 @@ if (logoutBtn) {
     }
     state.user = null;
     state.data = null;
+    state.presence = [];
     loginForm.reset();
     signupForm.reset();
     showLoginScreen();
   });
 }
 
-// Make dropdown links work on click too (helpful on touch devices).
-const userBar = $(".user-bar");
+const userBar = $("#user-bar");
 if (userBar) {
   userBar.addEventListener("click", () => userBar.classList.toggle("open"));
 }
@@ -671,17 +737,20 @@ if (userBar) {
 const SECTIONS = {
   store: $("#store-section"),
   library: $("#library-section"),
-  community: $("#chat-section"),
+  community: $("#community-section"),
   profile: $("#profile-section")
 };
 
 function switchSection(name) {
   Object.entries(SECTIONS).forEach(([key, el]) => {
-    if (!el) return;
-    el.style.display = key === name ? (key === "community" ? "block" : "block") : "none";
+    if (el) el.style.display = key === name ? "block" : "none";
   });
   navItems.forEach((a) => a.classList.toggle("active", a.dataset.section === name));
+  const subnav = $("#store-subnav");
+  if (subnav) subnav.style.display = name === "store" ? "flex" : "none";
   if (name === "profile") renderProfile("info");
+  if (name === "library") renderLibrary();
+  scrollTopSmooth();
 }
 
 navItems.forEach((item) => {
@@ -691,67 +760,334 @@ navItems.forEach((item) => {
   });
 });
 
+const brandLink = $(".brand");
+if (brandLink) {
+  brandLink.addEventListener("click", (e) => {
+    e.preventDefault();
+    switchSection("store");
+  });
+}
+
 const profileLink = $("#profile-link");
 if (profileLink) profileLink.addEventListener("click", (e) => { e.preventDefault(); switchSection("profile"); });
 
-const sidebarLinks = $$(".sidebar-nav a");
-sidebarLinks.forEach((link) => {
-  link.addEventListener("click", (e) => {
+// Store sub-nav
+$$(".sub-nav-item").forEach((tab) => {
+  tab.addEventListener("click", (e) => {
     e.preventDefault();
-    sidebarLinks.forEach((l) => l.classList.remove("active"));
-    link.classList.add("active");
-    const label = link.textContent.trim();
-    if (label === "All Games" || label === "Played") switchSection("library");
+    $$(".sub-nav-item").forEach((t) => t.classList.remove("active"));
+    tab.classList.add("active");
+    const shelf = tab.dataset.shelf;
+    if (shelf === "points") return openModal("#shop-modal");
+    if (shelf === "all") {
+      state.storeFilter = null;
+      renderStorefront();
+      scrollTopSmooth();
+      return;
+    }
+    if (shelf === "categories") {
+      const panel = document.querySelector(".store-side .side-panel");
+      scrollToEl(panel, "center");
+      return;
+    }
+    const target = shelf === "new" ? $("#shelf-new") : $("#shelf-free");
+    scrollToEl(target, "start");
   });
 });
 
+// Search
+const searchInput = $("#search-input");
+const searchBtn = $("#search-btn");
+
+function runSearch() {
+  if (!searchInput) return;
+  const q = searchInput.value.trim();
+  if (!q) {
+    state.storeFilter = null;
+    renderStorefront();
+    return;
+  }
+  const matches = GAMES.filter((g) =>
+    g.title.toLowerCase().includes(q.toLowerCase()) ||
+    g.tags.some((t) => t.toLowerCase().includes(q.toLowerCase()))
+  );
+  state.storeFilter = { label: `Search: "${q}"`, games: matches };
+  renderStorefront();
+  switchSection("store");
+}
+
+if (searchBtn) searchBtn.addEventListener("click", runSearch);
+if (searchInput) {
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runSearch();
+    }
+  });
+}
+
 // ============================================================
-// Store / library rendering
+// Store rendering
 // ============================================================
-function gameCard(game) {
+function priceHtml(game) {
+  if (game.price === 0) return `<span class="price-tag free">Free to Play</span>`;
+  if (game.discount > 0) {
+    const final = game.price * (1 - game.discount / 100);
+    return `<span class="price-tag strike">${money(game.price)}</span> <span class="price-tag">${money(final)}</span>`;
+  }
+  return `<span class="price-tag">${money(game.price)}</span>`;
+}
+
+function discountBadge(game) {
+  return game.discount > 0 ? `<span class="discount-badge">-${game.discount}%</span>` : "";
+}
+
+function capsuleCard(game) {
   return `
-    <div class="grid-card" data-game="${game.id}">
-      <img src="${game.image}" alt="${game.title}" loading="lazy">
-      <h3>${game.title}</h3>
-      <a href="#" class="play-btn" data-play="${game.id}">Play</a>
+    <div class="capsule-card">
+      <button class="capsule" data-play="${game.appid}" aria-label="Play ${escapeHtml(game.title)}">
+        <img class="cap-img" src="${steamImg(game.appid, "header.jpg")}" alt="${escapeHtml(game.title)}" referrerpolicy="no-referrer" loading="lazy">
+        ${discountBadge(game)}
+        <span class="cap-hover"><span class="play-btn">Play</span></span>
+      </button>
+      <div class="cap-body">
+        <div class="cap-title">${escapeHtml(game.title)}</div>
+        <div class="cap-row">${priceHtml(game)}</div>
+      </div>
     </div>`;
 }
 
-function renderGames() {
-  const storeGrid = $("#game-grid");
-  if (storeGrid) storeGrid.innerHTML = GAMES.map(gameCard).join("");
+function renderStorefront() {
+  const heroMain = $("#hero-main");
+  const heroSide = $("#hero-side");
+  const special = $("#special-offers");
+  const fresh = $("#new-releases");
+  const free = $("#free-games");
+  const categories = $("#category-list");
 
-  const libraryGrid = $("#library-grid");
-  if (libraryGrid) {
-    libraryGrid.innerHTML = GAMES.map(gameCard).join("");
+  if (!heroMain) return;
+
+  const filter = state.storeFilter;
+
+  if (filter) {
+    heroMain.style.display = "none";
+    heroSide.style.display = "none";
+    $("#shelf-special").style.display = "block";
+    $("#shelf-new").style.display = "none";
+    $("#shelf-free").style.display = "none";
+    $("#shelf-special .shelf-head h2").textContent = filter.label;
+    special.innerHTML = filter.games.length
+      ? filter.games.map(capsuleCard).join("")
+      : `<p class="muted">No games matched. <a href="#" id="clear-filter" style="color:var(--accent)">Clear</a></p>`;
+    const clear = $("#clear-filter");
+    if (clear) clear.addEventListener("click", (e) => {
+      e.preventDefault();
+      state.storeFilter = null;
+      renderStorefront();
+    });
+  } else {
+    heroMain.style.display = "block";
+    heroSide.style.display = "grid";
+    $("#shelf-special").style.display = "block";
+    $("#shelf-new").style.display = "block";
+    $("#shelf-free").style.display = "block";
+    $("#shelf-special .shelf-head h2").textContent = "Special Offers";
+
+    const featured = GAMES.filter((g) => g.featured);
+    const main = featured[0];
+    heroMain.innerHTML = `
+      <img src="${steamImg(main.appid, "capsule_616x353.jpg")}" alt="${escapeHtml(main.title)}" referrerpolicy="no-referrer">
+      ${discountBadge(main)}
+      <div class="hero-info">
+        <div class="hero-title">${escapeHtml(main.title)}</div>
+        <div class="hero-tags">${main.tags.join(" · ")}</div>
+        <div class="hero-price">
+          ${priceHtml(main)}
+          <button class="play-btn" data-play="${main.appid}">Play now</button>
+        </div>
+      </div>`;
+
+    heroSide.innerHTML = featured.slice(1, 3).map((g) => `
+      <div class="capsule" data-play="${g.appid}" role="button" tabindex="0">
+        <img src="${steamImg(g.appid, "header.jpg")}" alt="${escapeHtml(g.title)}" referrerpolicy="no-referrer">
+        ${discountBadge(g)}
+        <div class="mini-title">${escapeHtml(g.title)}</div>
+      </div>`).join("");
+
+    const specials = GAMES.filter((g) => g.discount > 0)
+      .sort((a, b) => b.discount - a.discount)
+      .slice(0, 9);
+    special.innerHTML = specials.map(capsuleCard).join("");
+
+    const newest = [...GAMES].sort((a, b) => b.year - a.year).slice(0, 6);
+    fresh.innerHTML = newest.map(capsuleCard).join("");
+
+    const freeGames = GAMES.filter((g) => g.price === 0);
+    free.innerHTML = freeGames.map(capsuleCard).join("");
   }
 
-  $$("[data-play]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
+  if (categories) {
+    categories.innerHTML = CATEGORIES.map(
+      (c) => `<a href="#" data-category="${escapeHtml(c)}">${escapeHtml(c)}</a>`
+    ).join("");
+    categories.querySelectorAll("[data-category]").forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        const cat = link.dataset.category;
+        const matches = GAMES.filter((g) =>
+          g.tags.some((t) => t.toLowerCase() === cat.toLowerCase())
+        );
+        state.storeFilter = { label: cat, games: matches };
+        renderStorefront();
+        switchSection("store");
+      });
+    });
+  }
+
+  bindPlayButtons();
+}
+
+function bindPlayButtons() {
+  $$("[data-play]").forEach((el) => {
+    if (el.dataset.bound) return;
+    el.dataset.bound = "1";
+    el.addEventListener("click", (e) => {
       e.preventDefault();
-      const game = GAMES.find((g) => g.id === btn.dataset.play);
+      const appid = Number(el.dataset.play);
+      const game = GAMES.find((g) => g.appid === appid);
       if (game) startPlaytime(game);
     });
   });
 }
 
+// ============================================================
+// Library
+// ============================================================
+function renderLibrary() {
+  const grid = $("#library-grid");
+  const stats = $("#library-stats");
+  if (!grid) return;
+
+  grid.innerHTML = GAMES.map((g) => `
+    <div class="library-card">
+      <img src="${steamImg(g.appid, "library_600x900.jpg")}" alt="${escapeHtml(g.title)}" referrerpolicy="no-referrer" loading="lazy">
+      <div class="library-overlay">
+        <h4>${escapeHtml(g.title)}</h4>
+        <span class="muted">${g.tags[0]}</span>
+        <button class="library-play" data-play="${g.appid}">Play</button>
+      </div>
+    </div>`).join("");
+
+  if (stats) {
+    const hours = formatHours(state.data ? state.data.playTime : 0);
+    stats.textContent = `${GAMES.length} games · ${hours} hrs on record`;
+  }
+  bindPlayButtons();
+}
+
+// ============================================================
+// Friends / presence
+// ============================================================
+function startPresence() {
+  if (!isFirebaseReady || !presenceCollection || !state.user) return;
+  const ref = presenceCollection.doc(state.user.uid);
+
+  const beat = () => {
+    ref.set({
+      name: state.user.displayName,
+      game: state.playingGame || null,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    }, { merge: true }).catch((err) => console.warn("Presence write failed:", err));
+  };
+
+  beat();
+  state.presenceTimer = setInterval(beat, 60000);
+
+  if (state.chatPresenceUnsub) state.chatPresenceUnsub();
+  state.chatPresenceUnsub = presenceCollection.onSnapshot(
+    (snap) => {
+      const now = Date.now();
+      const people = [];
+      snap.forEach((doc) => {
+        const d = doc.data() || {};
+        const ts = d.updatedAt && d.updatedAt.toDate ? d.updatedAt.toDate().getTime() : 0;
+        if (now - ts > 5 * 60 * 1000) return;
+        people.push({
+          uid: doc.id,
+          name: d.name || "Player",
+          game: d.game || null,
+          self: state.user && doc.id === state.user.uid
+        });
+      });
+      people.sort((a, b) => (b.game ? 1 : 0) - (a.game ? 1 : 0) || a.name.localeCompare(b.name));
+      state.presence = people;
+      renderFriends();
+    },
+    (err) => {
+      console.warn("Presence listener failed:", err);
+      renderFriends();
+    }
+  );
+}
+
+async function stopPresence() {
+  if (state.presenceTimer) {
+    clearInterval(state.presenceTimer);
+    state.presenceTimer = null;
+  }
+  if (state.chatPresenceUnsub) {
+    state.chatPresenceUnsub();
+    state.chatPresenceUnsub = null;
+  }
+  if (isFirebaseReady && presenceCollection && state.user) {
+    try {
+      await presenceCollection.doc(state.user.uid).delete();
+    } catch (err) {
+      console.warn("Could not clear presence:", err);
+    }
+  }
+}
+
 function renderFriends() {
   const list = $("#friends-list");
-  if (!list) return;
-  const friends = [
-    { name: "PixelPal", status: "online", game: "Neon Drift" },
-    { name: "Alex", status: "online", game: "Castle Siege" },
-    { name: "Sam", status: "offline" },
-    { name: "Riley", status: "offline" }
-  ];
-  list.innerHTML = friends
-    .map((f) => {
-      if (f.status === "online") {
-        return `<div class="friend-item friend-online">${f.name} — playing ${f.game}</div>`;
-      }
-      return `<div class="friend-item friend-offline">${f.name} — offline</div>`;
-    })
-    .join("");
+  const members = $("#chat-members-list");
+  const count = $("#friends-count");
+  const memberCount = $("#members-count");
+  const chatOnline = $("#chat-online");
+
+  const people = state.presence || [];
+  const others = people.filter((p) => !p.self);
+  const onlineCount = others.length;
+
+  if (count) count.textContent = `(${onlineCount})`;
+  if (memberCount) memberCount.textContent = onlineCount;
+  if (chatOnline) chatOnline.textContent = `${onlineCount} online`;
+
+  const friendsHtml = others.length
+    ? others.map((p) => `
+        <div class="friend-row ${p.game ? "playing" : "online"}">
+          <span class="friend-dot"></span>
+          <div class="friend-info">
+            <div class="friend-name">${escapeHtml(p.name)}</div>
+            <div class="friend-sub">${p.game ? "In game: " + escapeHtml(p.game) : "Online"}</div>
+          </div>
+        </div>`).join("")
+    : `<p class="friend-empty">${isFirebaseReady
+        ? "No one else is online right now. Invite a friend to sign up."
+        : "Friends list needs Firebase. Playing still earns coins."}</p>`;
+
+  if (list) list.innerHTML = friendsHtml;
+
+  if (members) {
+    const all = people.length ? people : [];
+    members.innerHTML = all.length
+      ? all.map((p) => `
+          <div class="member-row ${p.game ? "online" : "online"}">
+            <span class="member-dot"></span>
+            <span>${escapeHtml(p.name)}${p.self ? " (you)" : ""}</span>
+          </div>`).join("")
+      : `<p class="friend-empty">No one online.</p>`;
+  }
 }
 
 // ============================================================
@@ -762,10 +1098,10 @@ function startPlaytime(game) {
   stopPlaytime();
   state.playingGame = game.title;
   state.sessionPlayMs = 0;
+  updatePresenceGame(game.title);
 
   if (playtimeDisplay) {
     playtimeDisplay.style.display = "block";
-    playtimeDisplay.classList.add("playing");
     updatePlaytimeDisplay();
   }
 
@@ -775,9 +1111,9 @@ function startPlaytime(game) {
 
     if (state.sessionPlayMs % REWARD_INTERVAL_MS === 0) {
       addCoins(REWARD_AMOUNT);
-      state.sessionCoins += REWARD_AMOUNT;
+      showToast(`+${REWARD_AMOUNT} coins for playing ${game.title}`);
     }
-    if (state.sessionPlayMs % 10000 === 0) saveUserData(true);
+    if (state.sessionPlayMs % 15000 === 0) saveUserData(true);
     if (state.sessionPlayMs === 60000 || state.sessionPlayMs === 3600000) checkAchievements();
     updatePlaytimeDisplay();
   }, 1000);
@@ -785,13 +1121,24 @@ function startPlaytime(game) {
   checkAchievements();
 }
 
+function updatePresenceGame(gameTitle) {
+  if (!isFirebaseReady || !presenceCollection || !state.user) return;
+  presenceCollection.doc(state.user.uid).set({
+    name: state.user.displayName,
+    game: gameTitle || null,
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  }, { merge: true }).catch(() => {});
+}
+
 function updatePlaytimeDisplay() {
   if (!playtimeDisplay) return;
-  const intoCycle = state.sessionPlayMs % REWARD_INTERVAL_MS;
-  const remaining = REWARD_INTERVAL_MS - intoCycle;
+  const into = state.sessionPlayMs % REWARD_INTERVAL_MS;
+  const remaining = REWARD_INTERVAL_MS - into;
   playtimeDisplay.innerHTML =
-    `▶ Playing <strong>${state.playingGame}</strong> · ${formatDuration(state.sessionPlayMs)} ` +
-    `<span style="color:var(--steam-muted)">· +${REWARD_AMOUNT} coins in ${formatDuration(remaining)}</span>`;
+    `<i class="fa-solid fa-gamepad"></i> Playing <strong>${escapeHtml(state.playingGame || "")}</strong>` +
+    ` <span class="timer">${formatDuration(state.sessionPlayMs)}</span>` +
+    ` <span class="muted">· +${REWARD_AMOUNT} coins in ${formatDuration(remaining)}</span>` +
+    ` <span class="muted">· click to stop</span>`;
 }
 
 function stopPlaytime() {
@@ -799,18 +1146,14 @@ function stopPlaytime() {
     clearInterval(state.demoTimer);
     state.demoTimer = null;
   }
-  if (playtimeDisplay) {
-    playtimeDisplay.style.display = "none";
-    playtimeDisplay.classList.remove("playing");
-  }
+  if (playtimeDisplay) playtimeDisplay.style.display = "none";
   if (state.data) saveUserData(true);
+  if (state.playingGame) updatePresenceGame(null);
   state.playingGame = null;
   state.sessionPlayMs = 0;
 }
 
-if (playtimeDisplay) {
-  playtimeDisplay.addEventListener("click", stopPlaytime);
-}
+if (playtimeDisplay) playtimeDisplay.addEventListener("click", stopPlaytime);
 
 function addCoins(amount) {
   if (!state.data) return;
@@ -831,8 +1174,9 @@ function unlockAchievement(id) {
   state.data.achievements.push(id);
   saveUserData(true);
   renderAchievementsModal();
+  if (SECTIONS.profile && SECTIONS.profile.style.display === "block") renderProfile("achievements");
   const meta = ACHIEVEMENTS.find((a) => a.id === id);
-  showToast(`Achievement unlocked: ${meta ? meta.name : id}`);
+  showToast(`Achievement unlocked — ${meta ? meta.name : id}`);
 }
 
 function showToast(message) {
@@ -841,23 +1185,27 @@ function showToast(message) {
     toast = document.createElement("div");
     toast.id = "app-toast";
     toast.style.cssText =
-      "position:fixed;top:80px;right:20px;background:#2a2d37;border-left:4px solid #2ecc71;" +
-      "color:#c9d1d9;padding:.8rem 1.2rem;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.4);" +
-      "z-index:10000;font-size:.85rem;transition:opacity .3s;";
+      "position:fixed;top:86px;right:24px;background:#16202d;border:1px solid #2a475e;" +
+      "border-left:3px solid #a4d007;color:#c7d5e0;padding:10px 16px;border-radius:3px;" +
+      "box-shadow:0 8px 24px rgba(0,0,0,.55);z-index:9999;font-size:13px;" +
+      "opacity:0;transform:translateY(-6px);transition:opacity .25s,transform .25s;pointer-events:none";
     document.body.appendChild(toast);
   }
   toast.textContent = message;
-  toast.style.opacity = "1";
+  requestAnimationFrame(() => {
+    toast.style.opacity = "1";
+    toast.style.transform = "translateY(0)";
+  });
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => {
     toast.style.opacity = "0";
-  }, 3000);
+    toast.style.transform = "translateY(-6px)";
+  }, 3200);
 }
 
 function checkAchievements() {
   if (!state.data) return;
   unlockAchievement("first_login");
-
   if (state.playingGame) unlockAchievement("first_play");
   const played = state.data.playTime || 0;
   if (played >= 10 * 60 * 1000) unlockAchievement("ten_minutes");
@@ -866,39 +1214,49 @@ function checkAchievements() {
   if (state.data.sentMessage) unlockAchievement("first_message");
 }
 
-function renderAchievementsModal() {
-  const list = $("#achievements-list");
-  if (!list) return;
-  list.innerHTML = ACHIEVEMENTS.map((a) => {
+function achievementCards() {
+  return ACHIEVEMENTS.map((a) => {
     const done = hasAchievement(a.id);
     return `
-      <div class="achievement-card ${done ? "completed" : "incomplete"}">
-        <h4>${a.name}</h4>
-        <p>${a.desc}</p>
-        <div class="status">${done ? "✔ Unlocked" : "Locked"}</div>
+      <div class="ach-card ${done ? "unlocked" : "locked"}">
+        <div class="ach-icon"><i class="fa-solid ${a.icon}"></i></div>
+        <div>
+          <div class="ach-name">${escapeHtml(a.name)}</div>
+          <div class="ach-desc">${escapeHtml(a.desc)}</div>
+          <div class="ach-state">${done ? "Unlocked" : "Locked"}</div>
+        </div>
       </div>`;
   }).join("");
 }
 
+function renderAchievementsModal() {
+  const list = $("#achievements-list");
+  if (list) list.innerHTML = achievementCards();
+}
+
 // ============================================================
-// Shop
+// Points Shop
 // ============================================================
 function renderShop() {
   const shopList = $("#shop-list");
   if (!shopList) return;
   const owned = state.data ? state.data.purchasedCosmetics : [];
+
   shopList.innerHTML = SHOP_ITEMS.map((item) => {
     const isOwned = owned.includes(item.id);
     return `
-      <div class="shop-item ${isOwned ? "owned" : ""}">
-        <img src="${item.image}" alt="${item.name}">
-        <h4>${item.name}</h4>
-        <p>${item.description}</p>
-        <div class="price">${item.price} coins</div>
-        <div class="owned">Owned</div>
-        <button class="buy-btn" data-buy="${item.id}" ${isOwned ? "disabled" : ""}>
-          ${isOwned ? "Purchased" : "Buy"}
-        </button>
+      <div class="shop-card">
+        <div class="shop-preview ${item.preview}"><i class="fa-solid ${item.icon}"></i></div>
+        <div class="shop-info">
+          <h4>${escapeHtml(item.name)}</h4>
+          <p>${escapeHtml(item.description)}</p>
+          <div class="shop-buy-row">
+            <span class="shop-price"><i class="fa-solid fa-coins"></i> ${item.price}</span>
+            ${isOwned
+              ? `<span class="owned-tag">Owned</span>`
+              : `<button class="buy-btn" data-buy="${item.id}">Buy</button>`}
+          </div>
+        </div>
       </div>`;
   }).join("");
 
@@ -926,8 +1284,11 @@ function buyItem(id) {
   saveUserData(true);
   renderCoins();
   renderShop();
+  renderProfile(currentProfileTab());
+  applyCosmetics();
   checkAchievements();
-  setPurchaseResult(`Purchased ${item.name}!`);
+  setPurchaseResult(`Purchased ${item.name}. It is now on your profile.`);
+  showToast(`Purchased ${item.name}`);
 }
 
 function setPurchaseResult(message) {
@@ -935,19 +1296,32 @@ function setPurchaseResult(message) {
   if (el) el.textContent = message;
 }
 
-const shopLink = $("#shop-link");
-if (shopLink) {
-  shopLink.addEventListener("click", (e) => {
-    e.preventDefault();
-    openModal("#shop-modal");
-  });
+function applyCosmetics() {
+  const banner = $("#profile-banner");
+  if (!banner || !state.data) return;
+  const owned = state.data.purchasedCosmetics || [];
+  banner.classList.toggle("deco", owned.includes("profile_deco") || owned.includes("gif_banner"));
 }
 
+const shopLink = $("#shop-link");
+if (shopLink) shopLink.addEventListener("click", (e) => { e.preventDefault(); openModal("#shop-modal"); });
+
 const achievementsLink = $("#achievements-link");
-if (achievementsLink) {
-  achievementsLink.addEventListener("click", (e) => {
+if (achievementsLink) achievementsLink.addEventListener("click", (e) => { e.preventDefault(); openModal("#achievements-modal"); });
+
+const walletShopBtn = $("#open-shop-from-wallet");
+if (walletShopBtn) walletShopBtn.addEventListener("click", () => openModal("#shop-modal"));
+
+const profileShopBtn = $("#profile-shop-btn");
+if (profileShopBtn) profileShopBtn.addEventListener("click", () => openModal("#shop-modal"));
+
+const shelfMore = $("[data-shelf-more]");
+if (shelfMore) {
+  shelfMore.addEventListener("click", (e) => {
     e.preventDefault();
-    openModal("#achievements-modal");
+    const all = GAMES.filter((g) => g.discount > 0);
+    state.storeFilter = { label: "Special Offers", games: all };
+    renderStorefront();
   });
 }
 
@@ -982,8 +1356,13 @@ document.addEventListener("keydown", (e) => {
 });
 
 // ============================================================
-// Profile tabs
+// Profile
 // ============================================================
+function currentProfileTab() {
+  const active = document.querySelector(".profile-tabs button.tab-active");
+  return active ? active.dataset.tab : "info";
+}
+
 $$(".profile-tabs button").forEach((btn) => {
   btn.addEventListener("click", () => {
     $$(".profile-tabs button").forEach((b) => b.classList.remove("tab-active"));
@@ -996,94 +1375,193 @@ function renderProfile(tab) {
   const content = $("#profile-content");
   if (!content || !state.data) return;
 
+  const data = state.data;
+  const hours = Number(formatHours(data.playTime));
+  const level = Math.max(1, 1 + Math.floor(hours / 2) + data.achievements.length);
+  const name = data.displayName || (state.user && state.user.displayName) || "Player";
+
+  const avatar = $("#profile-avatar");
+  if (avatar) avatar.src = avatarFor(name);
+  const nameEl = $("#profile-name");
+  if (nameEl) nameEl.textContent = name;
+  const levelEl = $("#profile-level");
+  if (levelEl) levelEl.textContent = level;
+  const statusEl = $("#profile-status");
+  if (statusEl) {
+    statusEl.textContent = state.playingGame ? `In game: ${state.playingGame}` : "Online";
+    statusEl.style.color = state.playingGame ? "var(--green)" : "#57cbde";
+  }
+  const ptEl = $("#profile-playtime");
+  if (ptEl) ptEl.textContent = `${formatHours(data.playTime)} hrs on record`;
+  renderCoins();
+  applyCosmetics();
+
   if (tab === "achievements") {
-    const unlocked = state.data.achievements.length;
-    content.innerHTML = `<p>${unlocked} / ${ACHIEVEMENTS.length} achievements unlocked</p>`;
-    renderAchievementsModal();
+    const unlocked = data.achievements.length;
+    content.innerHTML = `
+      <div class="shelf-head" style="margin-bottom:0">
+        <h2 style="font-size:16px">Achievements</h2>
+        <span class="muted">${unlocked} of ${ACHIEVEMENTS.length} unlocked</span>
+      </div>
+      <div class="achievements-grid">${achievementCards()}</div>`;
     return;
   }
 
-  if (tab === "shop") {
-    content.innerHTML = `<p>Spend your coins on cosmetics.</p>
-      <button class="btn-login" style="max-width:220px;margin:1rem auto;" id="open-shop-btn">Open Shop</button>`;
-    const openBtn = $("#open-shop-btn");
-    if (openBtn) openBtn.addEventListener("click", () => openModal("#shop-modal"));
+  if (tab === "cosmetics") {
+    content.innerHTML = SHOP_ITEMS.map((item) => {
+      const owned = data.purchasedCosmetics.includes(item.id);
+      return `
+        <div class="shop-card" style="max-width:320px;margin-bottom:14px">
+          <div class="shop-preview ${item.preview}"><i class="fa-solid ${item.icon}"></i></div>
+          <div class="shop-info">
+            <h4>${escapeHtml(item.name)}</h4>
+            <p>${escapeHtml(item.description)}</p>
+            <div class="shop-buy-row">
+              <span class="${owned ? "owned-tag" : "shop-price"}">${owned ? "Applied to profile" : `${item.price} coins`}</span>
+              ${owned ? "" : `<button class="buy-btn" id="cosmetic-shop-${item.id}">Get it</button>`}
+            </div>
+          </div>
+        </div>`;
+    }).join("");
+    SHOP_ITEMS.forEach((item) => {
+      const btn = $(`#cosmetic-shop-${item.id}`);
+      if (btn) btn.addEventListener("click", () => openModal("#shop-modal"));
+    });
     return;
   }
 
-  const hours = ((state.data.playTime || 0) / 3600000).toFixed(1);
+  // Info tab
+  const recent = GAMES.slice(0, 4).map((g) => `
+    <div class="member-row online" style="cursor:default">
+      <img src="${steamImg(g.appid, "header.jpg")}" alt="" referrerpolicy="no-referrer"
+           style="width:46px;height:22px;object-fit:cover;border-radius:2px">
+      <span>${escapeHtml(g.title)}</span>
+    </div>`).join("");
+
   content.innerHTML = `
-    <p style="margin-bottom:.5rem;"><strong>Coins:</strong> ${state.data.coins}</p>
-    <p style="margin-bottom:.5rem;"><strong>Total playtime:</strong> ${hours} hours</p>
-    <p style="margin-bottom:.5rem;"><strong>Cosmetics owned:</strong> ${state.data.purchasedCosmetics.length}</p>
-    <p style="color:var(--steam-muted);font-size:.8rem;margin-top:1rem;">
-      Earn ${REWARD_AMOUNT} coins for every 10 minutes of playtime.
-    </p>`;
+    <div class="showcase">
+      <div class="showcase-card">
+        <div class="label">Coins</div>
+        <div class="big">${data.coins}</div>
+        <div class="sub">Earn 20 every 10 minutes played</div>
+      </div>
+      <div class="showcase-card">
+        <div class="label">Hours played</div>
+        <div class="big">${formatHours(data.playTime)}</div>
+        <div class="sub">Across ${GAMES.length} games</div>
+      </div>
+      <div class="showcase-card">
+        <div class="label">Achievements</div>
+        <div class="big">${data.achievements.length} / ${ACHIEVEMENTS.length}</div>
+        <div class="sub">Keep playing to unlock more</div>
+      </div>
+      <div class="showcase-card">
+        <div class="label">Cosmetics</div>
+        <div class="big">${data.purchasedCosmetics.length}</div>
+        <div class="sub">From the Points Shop</div>
+      </div>
+    </div>
+    <div class="shelf-head" style="margin-top:24px;margin-bottom:0">
+      <h2 style="font-size:16px">Recently played</h2>
+    </div>
+    <div>${recent}</div>`;
 }
 
 // ============================================================
 // Chat
 // ============================================================
-function initChat() {
+const CHANNELS = {
+  general: "Talk about anything StreamLine.",
+  announcements: "Site news and updates.",
+  "game-nights": "Organise a session with other players.",
+  trade: "Swap items and cosmetics."
+};
+
+function chatChannelMessages() {
+  return (state.chatMessages || []).filter((m) => (m.channel || "general") === state.channel);
+}
+
+function renderChat() {
   const container = $("#chat-messages");
   if (!container) return;
-  container.innerHTML = `<div class="message system"><span>Welcome to GameSite Chat!</span></div>`;
+  const list = chatChannelMessages();
+  container.innerHTML = list.length
+    ? list.map((m) => chatMessageHtml(m)).join("")
+    : `<div class="chat-system">This is the start of #${escapeHtml(state.channel)}. Say hello.</div>`;
+  container.scrollTop = container.scrollHeight;
+}
+
+function chatMessageHtml(m) {
+  const time = m.time ? new Date(m.time) : new Date();
+  return `
+    <div class="chat-msg">
+      <div class="avatar">${escapeHtml((m.user || "?").charAt(0).toUpperCase())}</div>
+      <div class="body">
+        <div class="meta">
+          <span class="author">${escapeHtml(m.user || "Player")}</span>
+          <span class="time">${time.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+        </div>
+        <div class="text">${escapeHtml(m.text || "")}</div>
+      </div>
+    </div>`;
+}
+
+function initChat() {
+  renderChat();
 
   if (isFirebaseReady && chatCollection) {
-    try {
-      state.chatUnsubscribe = chatCollection
-        .orderBy("createdAt", "asc")
-        .limit(80)
-        .onSnapshot(
-          (snap) => {
-            container.innerHTML = `<div class="message system"><span>Welcome to GameSite Chat!</span></div>`;
-            snap.forEach((doc) => {
-              const m = doc.data();
-              appendChatMessage(m.user || "Unknown", m.text || "", m.createdAt);
+    if (state.chatUnsubscribe) state.chatUnsubscribe();
+    state.chatUnsubscribe = chatCollection
+      .orderBy("createdAt", "asc")
+      .limit(200)
+      .onSnapshot(
+        (snap) => {
+          state.chatMessages = [];
+          snap.forEach((doc) => {
+            const m = doc.data() || {};
+            const ts = m.createdAt && m.createdAt.toDate ? m.createdAt.toDate().getTime() : Date.now();
+            state.chatMessages.push({
+              user: m.user || "Player",
+              text: m.text || "",
+              channel: m.channel || "general",
+              time: ts
             });
-            container.scrollTop = container.scrollHeight;
-          },
-          (err) => {
-            console.warn("Chat listener failed:", err);
-            container.innerHTML =
-              `<div class="message system"><span>Chat is unavailable right now (check Firestore rules).</span></div>`;
+          });
+          renderChat();
+        },
+        (err) => {
+          console.warn("Chat listener failed:", err);
+          const container = $("#chat-messages");
+          if (container) {
+            container.innerHTML = `<div class="chat-system">Chat is unavailable — check the Firestore rules.</div>`;
           }
-        );
-    } catch (err) {
-      console.warn("Chat init failed:", err);
-    }
+        }
+      );
   } else {
-    const history = loadLocalJson("gamesite_chat", []);
-    history.slice(-40).forEach((m) => appendChatMessage(m.user, m.text, m.time));
-    container.scrollTop = container.scrollHeight;
+    state.localChat = loadLocalJson("gamesite_chat_v2", {});
+    state.chatMessages = [];
+    Object.entries(state.localChat).forEach(([channel, list]) => {
+      (list || []).forEach((m) => state.chatMessages.push({ ...m, channel }));
+    });
+    state.chatMessages.sort((a, b) => a.time - b.time);
+    renderChat();
   }
 }
 
-function appendChatMessage(user, text, time) {
-  const container = $("#chat-messages");
-  if (!container) return;
-  const stamp = time && time.toDate
-    ? time.toDate()
-    : time
-    ? new Date(time)
-    : new Date();
-  const div = document.createElement("div");
-  div.className = "message user";
-  div.innerHTML = `
-    <span class="user">${escapeHtml(user)}</span>
-    <span class="text">${escapeHtml(text)}</span>
-    <span class="time">${stamp.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>`;
-  container.appendChild(div);
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+$$(".channel").forEach((channel) => {
+  channel.addEventListener("click", () => {
+    $$(".channel").forEach((c) => c.classList.remove("active"));
+    channel.classList.add("active");
+    state.channel = channel.dataset.channel || "general";
+    const topic = $("#chat-topic");
+    if (topic) topic.textContent = state.channel;
+    const subtitle = $("#chat-subtitle");
+    if (subtitle) subtitle.textContent = CHANNELS[state.channel] || "";
+    const input = $("#chat-input");
+    if (input) input.placeholder = `Message #${state.channel}`;
+    renderChat();
+  });
+});
 
 async function sendChatMessage() {
   const input = $("#chat-input");
@@ -1098,28 +1576,31 @@ async function sendChatMessage() {
         user: state.user.displayName,
         uid: state.user.uid,
         text,
+        channel: state.channel,
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
     } catch (err) {
       console.warn("Could not send message:", err);
-      showToast("Message could not be sent (check Firestore rules).");
+      showToast("Message could not be sent — check the Firestore rules.");
     }
   } else {
-    const history = loadLocalJson("gamesite_chat", []);
-    history.push({ user: state.user.displayName, text, time: Date.now() });
-    saveLocalJson("gamesite_chat", history.slice(-200));
-    appendChatMessage(state.user.displayName, text, Date.now());
-    const container = $("#chat-messages");
-    if (container) container.scrollTop = container.scrollHeight;
+    const entry = { user: state.user.displayName, text, time: Date.now() };
+    const store = loadLocalJson("gamesite_chat_v2", {});
+    store[state.channel] = (store[state.channel] || []).concat(entry).slice(-200);
+    saveLocalJson("gamesite_chat_v2", store);
+    state.localChat = store;
+    state.chatMessages.push({ ...entry, channel: state.channel });
+    renderChat();
   }
 
   if (state.data && !state.data.sentMessage) {
     state.data.sentMessage = true;
+    saveUserData(true);
     checkAchievements();
   }
 }
 
-const chatSendBtn = $(".chat-send");
+const chatSendBtn = $("#chat-send");
 if (chatSendBtn) chatSendBtn.addEventListener("click", sendChatMessage);
 
 const chatInputEl = $("#chat-input");
@@ -1132,14 +1613,7 @@ if (chatInputEl) {
   });
 }
 
-const chatCloseBtn = $(".chat-close");
-if (chatCloseBtn) {
-  chatCloseBtn.addEventListener("click", () => switchSection("store"));
-}
-
 // ============================================================
 // Boot
 // ============================================================
-// The login form is visible by default in the markup; make sure the
-// mode styling matches even before a session check completes.
 showLoginForm();
