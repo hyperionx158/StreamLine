@@ -39,6 +39,8 @@
         <img src="https://static.steamstatic.com/public/images/msg_steam.png" alt="GameSite Logo" class="login-logo">
         <h1>GameSite</h1>
       </div>
+      
+      <!-- Login Form -->
       <form id="login-form">
         <div class="form-group">
           <label for="login-username">Username or Email</label>
@@ -49,11 +51,43 @@
           <input type="password" id="login-password" name="password" placeholder="••••••••" required>
         </div>
         <button type="submit" class="btn-login">LOG IN</button>
-        <div class="login-links">
-          <a href="#" id="signup-link">Create account</a>
-          <a href="#">Forgot password?</a>
+      </form>
+      
+      <!-- Signup Form (initially hidden) -->
+      <form id="signup-form" style="display:none; margin-top:1.5rem;">
+        <h3 style="text-align:center; margin-bottom:1rem; color:var(--steam-accent);">Create Account</h3>
+        <div class="form-group">
+          <label for="signup-username">Username</label>
+          <input type="text" id="signup-username" placeholder="Choose a username" required>
+        </div>
+        <div class="form-group">
+          <label for="signup-email">Email</label>
+          <input type="email" id="signup-email" placeholder="example@email.com" required>
+        </div>
+        <div class="form-group">
+          <label for="signup-password">Password</label>
+          <input type="password" id="signup-password" placeholder="••••••••" minlength="6" required>
+        </div>
+        <button type="submit" class="btn-login" style="width:100%; margin-top:1rem;">CREATE ACCOUNT</button>
+        <div style="text-align:center; margin-top:1rem; font-size:0.85rem; color:var(--steam-muted);">
+          Already have an account? <a href="#" id="login-link-from-signup">Log in</a>
         </div>
       </form>
+      
+      <!-- Forgot Password Form (initially hidden) -->
+      <form id="forgot-password-form" style="display:none; margin-top:1.5rem;">
+        <h3 style="text-align:center; margin-bottom:1rem; color:var(--steam-accent);">Forgot Password</h3>
+        <p style="text-align:center; margin-bottom:1rem; color:var(--steam-muted);">Enter your username or email below and we'll send you a password reset link.</p>
+        <div class="form-group">
+          <label for="forgot-identifier">Username or Email</label>
+          <input type="text" id="forgot-identifier" placeholder="Enter your username or email" required>
+        </div>
+        <button type="submit" class="btn-login" style="width:100%; margin-top:1rem;">SEND RESET LINK</button>
+        <div style="text-align:center; margin-top:1rem;">
+          <a href="#" id="back-to-login-from-forgot">Back to login</a>
+        </div>
+      </form>
+      
       <div id="auth-error" style="margin-top:1rem;color:#e74c3c;font-size:0.8rem;display:none;"></div>
     </div>
   </section>
