@@ -1055,13 +1055,15 @@ function renderFriends() {
   const memberCount = $("#members-count");
   const chatOnline = $("#chat-online");
 
-  const people = state.presence || [];
+  const self = state.user
+    ? [{ uid: state.user.uid, name: state.user.displayName, game: null, self: true }]
+    : [];
+  const people = state.presence && state.presence.length ? state.presence : self;
   const others = people.filter((p) => !p.self);
-  const onlineCount = others.length;
 
-  if (count) count.textContent = `(${onlineCount})`;
-  if (memberCount) memberCount.textContent = onlineCount;
-  if (chatOnline) chatOnline.textContent = `${onlineCount} online`;
+  if (count) count.textContent = `(${others.length})`;
+  if (memberCount) memberCount.textContent = people.length;
+  if (chatOnline) chatOnline.textContent = `${people.length} online`;
 
   const friendsHtml = others.length
     ? others.map((p) => `
@@ -1079,7 +1081,7 @@ function renderFriends() {
   if (list) list.innerHTML = friendsHtml;
 
   if (members) {
-    const all = people.length ? people : [];
+    const all = people;
     members.innerHTML = all.length
       ? all.map((p) => `
           <div class="member-row ${p.game ? "online" : "online"}">
@@ -1185,10 +1187,10 @@ function showToast(message) {
     toast = document.createElement("div");
     toast.id = "app-toast";
     toast.style.cssText =
-      "position:fixed;top:86px;right:24px;background:#16202d;border:1px solid #2a475e;" +
+      "position:fixed;bottom:84px;right:24px;background:#16202d;border:1px solid #2a475e;" +
       "border-left:3px solid #a4d007;color:#c7d5e0;padding:10px 16px;border-radius:3px;" +
       "box-shadow:0 8px 24px rgba(0,0,0,.55);z-index:9999;font-size:13px;" +
-      "opacity:0;transform:translateY(-6px);transition:opacity .25s,transform .25s;pointer-events:none";
+      "opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;pointer-events:none";
     document.body.appendChild(toast);
   }
   toast.textContent = message;
@@ -1199,7 +1201,7 @@ function showToast(message) {
   clearTimeout(showToast._t);
   showToast._t = setTimeout(() => {
     toast.style.opacity = "0";
-    toast.style.transform = "translateY(-6px)";
+    toast.style.transform = "translateY(6px)";
   }, 3200);
 }
 
@@ -1300,7 +1302,23 @@ function applyCosmetics() {
   const banner = $("#profile-banner");
   if (!banner || !state.data) return;
   const owned = state.data.purchasedCosmetics || [];
-  banner.classList.toggle("deco", owned.includes("profile_deco") || owned.includes("gif_banner"));
+  const hasDeco = owned.includes("profile_deco");
+  const hasGif = owned.includes("gif_banner");
+
+  banner.classList.toggle("deco", hasDeco);
+  banner.classList.toggle("gif", hasGif && !hasDeco);
+
+  if (hasDeco || hasGif) {
+    banner.style.backgroundImage = "";
+    return;
+  }
+
+  const game = GAMES.find((g) => g.title === state.playingGame) || GAMES[0];
+  banner.style.backgroundImage =
+    `linear-gradient(to bottom, rgba(11,18,26,0.15), rgba(11,18,26,0.9)), ` +
+    `url("${steamImg(game.appid, "library_hero.jpg")}")`;
+  banner.style.backgroundSize = "cover";
+  banner.style.backgroundPosition = "center";
 }
 
 const shopLink = $("#shop-link");
