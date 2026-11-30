@@ -204,6 +204,9 @@ function showLoginForm() {
   forgotPasswordForm.style.display = "none";
   authError.style.display = "none";
   loginUsername.focus();
+  // Change button text back to LOG IN
+  const authBtn = loginForm.querySelector('button[type="submit"]');
+  if (authBtn) authBtn.textContent = "LOG IN";
 }
 
 // Show signup form (hide login and forgot password)
@@ -211,6 +214,9 @@ function showSignupForm() {
   loginForm.style.display = "none";
   signupForm.style.display = "block";
   forgotPasswordForm.style.display = "none";
+  // Change button text to CREATE ACCOUNT
+  const authBtn = loginForm.querySelector('button[type="submit"]');
+  if (authBtn) authBtn.textContent = "CREATE ACCOUNT";
 }
 
 // Show forgot password form (hide login and signup)
