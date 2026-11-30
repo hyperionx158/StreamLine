@@ -1,14 +1,15 @@
 // ==========================================
 // FIREBASE CONFIGURATION
 // ==========================================
-// TODO: Replace with your actual Firebase project config
+// REAL FIREBASE CONFIG (do not change - provided by user)
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_PROJECT_ID.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyAM6Pq6AC428sR5S73OE3M08g3iLhMb2K0",
+  authDomain: "gamesite-hyperion158.firebaseapp.com",
+  projectId: "gamesite-hyperion158",
+  storageBucket: "gamesite-hyperion158.firebasestorage.app",
+  messagingSenderId: "966878686003",
+  appId: "1:966878686003:web:09e66046995e65edd56c46",
+  measurementId: "G-XJB3X39V3E"
 };
 
 // Initialize Firebase
