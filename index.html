@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GameSite Library</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+  <!-- Top navigation bar -->
+  <nav class="top-bar">
+    <div class="logo">GameSite</div>
+    <div class="search-bar">
+      <input type="text" placeholder="Search games...">
+      <button><i class="fas fa-search"></i></button>
+    </div>
+    <div class="user-bar">
+      <img src="https://static.steamstatic.com/public/images/msg_steam.png" alt="User" class="user-avatar">
+      <span class="user-name">YourName</span>
+      <div class="user-dropdown">
+        <a href="#">Profile</a>
+        <a href="#">Friends</a>
+        <a href="#">Settings</a>
+        <a href="#">Logout</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main container -->
+  <div class="main-container">
+
+    <!-- Left sidebar: Library & Friends -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h3>LIBRARY</h3>
+      </div>
+      <nav class="sidebar-nav">
+        <a href="#" class="active">All Games</a>
+        <a href="#">Played</a>
+        <a href="#">Wishlist</a>
+        <a href="#">Categories</a>
+      </nav>
+
+      <div class="sidebar-header" style="margin-top: 2rem;">
+        <h3>FRIENDS</h3>
+      </div>
+      <div id="friends-list" class="friends-list"></div>
+    </aside>
+
+    <!-- Right main area: Game details / library view -->
+    <main class="main-content">
+      <!-- Game grid placeholder -->
+      <section class="game-grid">
+        <h2>Featured Games</h2>
+        <div class="grid-cards" id="game-grid">
+          <!-- Games will be injected by JS -->
+        </div>
+      </section>
+    </main>
+
+  </div>
+
+  <!-- Friend popup (modal) -->
+  <div id="friend-popup" class="friend-popup">
+  <div class="popup-content">
+    <span class="popup-close">&times;</span>
+    <div class="popup-header">
+      <img src="" alt="Friend Avatar" class="popup-avatar">
+      <span class="popup-name"></span>
+    </div>
+    <div class="popup-status" id="popup-status"></div>
+    <div class="popup-game-playing">
+      <span>Currently playing:</span>
+      <span id="popup-game-name">—</span>
+    </div>
+  </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
