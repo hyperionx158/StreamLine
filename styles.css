@@ -8,6 +8,7 @@
   --bg: var(--steam-dark);
   --success-green: #2ecc71;
   --error-red: #e74c3c;
+  --shop-gold: #ffd700;
 }
 
 /* ==== Base ==== */
@@ -43,7 +44,7 @@ ul { list-style: none; }
 /* Loading Screen */
 .loading-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: var(--steam-dark2); padding: 2.5rem; border-radius: 8px; text-align: center; width: 220px; box-shadow: 0 0 20px rgba(0,0,0,0.3); }
 .account-info { margin-bottom: 1.8rem; }
-.account-avatar { width: 68px; height: 68px; border-radius: 50%; background: #fff; margin: 0 auto 1rem; display: block; }
+.account-avatar { width: 68px; height: 68px; border-radius: 50%; background: #fff; margin: 0 auto 1rem; display; }
 .account-name { display: block; font-size: 1.1rem; color: var(--steam-accent); margin-bottom: 1rem; }
 .loading-text { font-size: 0.95rem; color: var(--steam-muted); margin-bottom: 1.2rem; }
 .loading-bar { width: 100%; height: 6px; background: #484d58; border-radius: 3px; overflow: hidden; margin-top: 1rem; }
@@ -138,7 +139,9 @@ ul { list-style: none; }
 
 #profile-content { min-height: 200px; text-align: center; color: var(--steam-muted); }
 
-/* Achievements Grid */
+/* ==========================
+   ACHIEVEMENTS GRID
+========================== */
 .achievements-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 1rem; margin-top: 1rem; }
 .achievement-card { background: #3a3f4a; border-radius: 8px; padding: 1rem; text-align: center; transition: box-shadow 0.2s; }
 .achievement-card.completed { box-shadow: 0 0 15px var(--success-green); }
@@ -148,7 +151,9 @@ ul { list-style: none; }
 .achievement-card.completed .status { color: var(--success-green); }
 .achievement-card.incomplete .status { color: var(--steam-muted); }
 
-/* Shop Grid */
+/* ==========================
+   SHOP GRID
+========================== */
 .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 1rem; margin-top: 1rem; }
 .shop-item { background: #3a3f4a; border-radius: 8px; padding: 1rem; text-align: center; transition: box-shadow 0.2s; border: 2px solid #484d58; }
 .shop-item:hover { box-shadow: 0 0 20px var(--steam-accent); border-color: var(--steam-accent); }
@@ -162,14 +167,25 @@ ul { list-style: none; }
 .shop-item .buy-btn:hover { background: #6c80c0; }
 .shop-item.owned .buy-btn { background: #555; color: #aaa; cursor: default; }
 
-/* Modals */
+/* ==========================
+   MODALS
+========================== */
 .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); display: flex; justify-content: center; align-items: center; z-index: 100; }
 .modal-content { background: var(--steam-dark2); padding: 2rem; border-radius: 8px; width: 90%; max-width: 400px; position: relative; }
 .modal-close { position: absolute; top: 0.5rem; right: 0.5rem; color: #8a9099; font-size: 1.5rem; cursor: pointer; }
 .modal-close:hover { color: var(--steam-text); }
 #purchase-result { margin-top: 1rem; font-size: 0.9rem; text-align: center; }
 
-/* Responsive */
+/* ==========================
+   PLAYTIME DISPLAY
+========================== */
+#playtime-display { position: fixed; bottom: 2rem; left: 50%; transform: translateX(-50%); background: var(--steam-dark2); padding: 0.8rem 1.5rem; border-radius: 20px; font-size: 0.9rem; color: var(--steam-accent); box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: none; z-index: 9999; }
+#playtime-display.playing { animation: pulse 1s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(114, 137, 218, 0.4); } 70% { box-shadow: 0 0 8px 4px rgba(114, 137, 218, 0.4); } 100% { box-shadow: 0 0 0 0 rgba(114, 137, 218, 0); } }
+
+/* ==========================
+   RESPONSIVE
+========================== */
 @media (max-width: 900px) {
   .main-container { flex-direction: column; }
   .sidebar { width: 100%; height: auto; border-right: none; border-bottom: 1px solid #484d58; }

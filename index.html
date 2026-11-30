@@ -14,10 +14,9 @@
 <body>
 
   <!-- ==========================
-     FIREBASE INIT (will be set in script.js)
+     FIREBASE INIT
   ========================== -->
   <script>
-    // TODO: Replace with your Firebase project configuration
     const firebaseConfig = {
       apiKey: "YOUR_API_KEY",
       authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
@@ -26,7 +25,6 @@
       messagingSenderId: "YOUR_SENDER_ID",
       appId: "YOUR_APP_ID"
     };
-    // Initialize Firebase
     firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();
     const db = firebase.firestore();
