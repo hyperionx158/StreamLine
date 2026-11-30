@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reaction Rush</title>
+<style>
+  :root { --blurple:#5865f2; --steam:#66c0f4; --bg:#111214; --panel:#1e1f22; --text:#dbdee1; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(circle at 50% 0%, #221b3a 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    overflow: hidden;
+    user-select: none;
+  }
+  .hud { display: flex; gap: 10px; width: min(100%, 760px); }
+  .pill { background: var(--panel); border: 1px solid #2b2d31; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+  .pill span { color: var(--steam); }
+  .spacer { flex: 1; }
+  #arena {
+    position: relative;
+    width: min(100%, 760px);
+    flex: 1;
+    max-height: 520px;
+    background: #0b0d12;
+    border-radius: 12px;
+    overflow: hidden;
+    cursor: crosshair;
+    box-shadow: 0 0 40px rgba(88,101,242,.18);
+  }
+  .target {
+    position: absolute;
+    border-radius: 50%;
+    transform: translate(-50%, -50%) scale(0.85);
+    animation: pop .12s ease-out forwards;
+    display: grid;
+    place-items: center;
+    font-weight: 800;
+    font-size: 12px;
+    color: #0b0d12;
+    will-change: transform;
+  }
+  @keyframes pop { to { transform: translate(-50%, -50%) scale(1); } }
+  .ripple {
+    position: absolute;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    border: 2px solid #66c0f4;
+    pointer-events: none;
+    animation: ripple .45s ease-out forwards;
+  }
+  @keyframes ripple { from { width: 10px; height: 10px; opacity: .9; } to { width: 90px; height: 90px; opacity: 0; } }
+  .miss { position: absolute; color: #ed4245; font-weight: 800; font-size: 16px; pointer-events: none; animation: rise .6s ease-out forwards; }
+  @keyframes rise { to { transform: translateY(-40px); opacity: 0; } }
+  .msg {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; background: rgba(11,13,18,.86); text-align: center; padding: 24px;
+  }
+  .msg.hide { display: none; }
+  .msg h1 { font-size: 28px; color: #fff; }
+  .msg p { color: #949ba4; font-size: 14px; max-width: 340px; line-height: 1.5; }
+  button {
+    font: inherit; font-weight: 600; font-size: 14px;
+    padding: 10px 22px; border: 0; border-radius: 6px;
+    background: var(--blurple); color: #fff; cursor: pointer;
+  }
+  button:hover { filter: brightness(1.12); }
+  .tip { color: #6d6f78; font-size: 12px; }
+</style>
+</head>
+<body>
+  <div class="hud">
+    <div class="pill">Score <span id="score">0</span></div>
+    <div class="pill">Hits <span id="hits">0</span></div>
+    <div class="pill">Time <span id="time">30.0</span>s</div>
+    <div class="spacer"></div>
+    <div class="pill">Best <span id="best">0</span></div>
+  </div>
+
+  <div id="arena">
+    <div class="msg" id="msg">
+      <h1>Reaction Rush</h1>
+      <p>Click the targets before they vanish. Small targets are worth more. You have 30 seconds.</p>
+      <button id="start">Start</button>
+    </div>
+  </div>
+  <p class="tip">Click / tap targets · missing costs a little time</p>
+
+<script>
+(() => {
+  const arena = document.getElementById("arena");
+  const scoreEl = document.getElementById("score");
+  const hitsEl = document.getElementById("hits");
+  const timeEl = document.getElementById("time");
+  const bestEl = document.getElementById("best");
+  const msg = document.getElementById("msg");
+
+  let score = 0, hits = 0, timeLeft = 30, running = false, spawner = null, ticker = null;
+  let best = Number(localStorage.getItem("rr-best") || 0);
+  bestEl.textContent = best;
+
+  function arenaSize() {
+    return { w: arena.clientWidth, h: arena.clientHeight };
+  }
+
+  function spawn() {
+    if (!running) return;
+    const { w, h } = arenaSize();
+    const size = Math.round(26 + Math.random() * 46);
+    const el = document.createElement("div");
+    el.className = "target";
+    const hue = 200 + Math.random() * 120;
+    el.style.width = size + "px";
+    el.style.height = size + "px";
+    el.style.left = (size / 2 + Math.random() * (w - size)) + "px";
+    el.style.top = (size / 2 + Math.random() * (h - size)) + "px";
+    el.style.background = `radial-gradient(circle at 35% 30%, #fff 0%, hsl(${hue} 85% 62%) 45%, hsl(${hue} 75% 40%) 100%)`;
+    el.style.boxShadow = `0 0 18px hsl(${hue} 85% 55% / .55)`;
+
+    let alive = true;
+    const lifetime = Math.max(650, 1500 - (30 - timeLeft) * 24);
+    const value = Math.round((60 - size) * 2 + 20);
+
+    const kill = (clicked) => {
+      if (!alive) return;
+      alive = false;
+      clearTimeout(timer);
+      if (clicked) {
+        score += value;
+        hits++;
+        scoreEl.textContent = score;
+        hitsEl.textContent = hits;
+        ripple(el.offsetLeft, el.offsetTop);
+      }
+      el.remove();
+    };
+
+    el.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      kill(true);
+    });
+
+    const timer = setTimeout(() => kill(false), lifetime);
+    arena.appendChild(el);
+  }
+
+  function ripple(x, y) {
+    const r = document.createElement("div");
+    r.className = "ripple";
+    r.style.left = x + "px";
+    r.style.top = y + "px";
+    arena.appendChild(r);
+    setTimeout(() => r.remove(), 460);
+  }
+
+  function miss(x, y) {
+    const m = document.createElement("div");
+    m.className = "miss";
+    m.textContent = "-1s";
+    m.style.left = x + "px";
+    m.style.top = y + "px";
+    arena.appendChild(m);
+    setTimeout(() => m.remove(), 620);
+  }
+
+  arena.addEventListener("pointerdown", (e) => {
+    if (!running) return;
+    const rect = arena.getBoundingClientRect();
+    timeLeft = Math.max(0, timeLeft - 1);
+    timeEl.textContent = timeLeft.toFixed(1);
+    miss(e.clientX - rect.left, e.clientY - rect.top);
+  });
+
+  function start() {
+    score = 0; hits = 0; timeLeft = 30; running = true;
+    scoreEl.textContent = "0";
+    hitsEl.textContent = "0";
+    timeEl.textContent = "30.0";
+    msg.classList.add("hide");
+    arena.querySelectorAll(".target, .ripple, .miss").forEach((n) => n.remove());
+
+    clearInterval(spawner);
+    clearInterval(ticker);
+
+    spawner = setInterval(spawn, 520);
+    spawn();
+
+    ticker = setInterval(() => {
+      timeLeft = Math.max(0, timeLeft - 0.1);
+      timeEl.textContent = timeLeft.toFixed(1);
+      if (timeLeft <= 0) end();
+    }, 100);
+  }
+
+  function end() {
+    running = false;
+    clearInterval(spawner);
+    clearInterval(ticker);
+    arena.querySelectorAll(".target").forEach((n) => n.remove());
+    if (score > best) {
+      best = score;
+      localStorage.setItem("rr-best", String(best));
+      bestEl.textContent = best;
+    }
+    msg.classList.remove("hide");
+    msg.innerHTML = `
+      <h1>Time!</h1>
+      <p>${score} points · ${hits} targets hit · best ${best}</p>
+      <button id="again">Play again</button>`;
+    msg.querySelector("#again").addEventListener("click", start);
+  }
+
+  document.getElementById("start").addEventListener("click", start);
+})();
+</script>
+</body>
+</html>
