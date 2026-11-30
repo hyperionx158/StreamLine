@@ -3,80 +3,161 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>GameSite Library</title>
+  <title>GameSite - Library</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
 
-  <!-- Top navigation bar -->
-  <nav class="top-bar">
-    <div class="logo">GameSite</div>
-    <div class="search-bar">
-      <input type="text" placeholder="Search games...">
-      <button><i class="fas fa-search"></i></button>
-    </div>
-    <div class="user-bar">
-      <img src="https://static.steamstatic.com/public/images/msg_steam.png" alt="User" class="user-avatar">
-      <span class="user-name">YourName</span>
-      <div class="user-dropdown">
-        <a href="#">Profile</a>
-        <a href="#">Friends</a>
-        <a href="#">Settings</a>
-        <a href="#">Logout</a>
+  <!-- ==========================
+     LOGIN SCREEN
+  ========================== -->
+  <section id="login-screen" class="full-screen">
+    <div class="login-box">
+      <div class="login-header">
+        <img src="https://static.steamstatic.com/public/images/msg_steam.png" alt="GameSite Logo" class="login-logo">
+        <h1>GameSite</h1>
       </div>
-    </div>
-  </nav>
-
-  <!-- Main container -->
-  <div class="main-container">
-
-    <!-- Left sidebar: Library & Friends -->
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <h3>LIBRARY</h3>
-      </div>
-      <nav class="sidebar-nav">
-        <a href="#" class="active">All Games</a>
-        <a href="#">Played</a>
-        <a href="#">Wishlist</a>
-        <a href="#">Categories</a>
-      </nav>
-
-      <div class="sidebar-header" style="margin-top: 2rem;">
-        <h3>FRIENDS</h3>
-      </div>
-      <div id="friends-list" class="friends-list"></div>
-    </aside>
-
-    <!-- Right main area: Game details / library view -->
-    <main class="main-content">
-      <!-- Game grid placeholder -->
-      <section class="game-grid">
-        <h2>Featured Games</h2>
-        <div class="grid-cards" id="game-grid">
-          <!-- Games will be injected by JS -->
+      <form id="login-form">
+        <div class="form-group">
+          <label for="username">Username or Email</label>
+          <input type="text" id="username" name="username" placeholder="Enter your username" required>
         </div>
-      </section>
-    </main>
-
-  </div>
-
-  <!-- Friend popup (modal) -->
-  <div id="friend-popup" class="friend-popup">
-  <div class="popup-content">
-    <span class="popup-close">&times;</span>
-    <div class="popup-header">
-      <img src="" alt="Friend Avatar" class="popup-avatar">
-      <span class="popup-name"></span>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" placeholder="••••••••" required>
+        </div>
+        <button type="submit" class="btn-login">LOG IN</button>
+        <div class="login-links">
+          <a href="#">Forgot password?</a>
+          <a href="#">Install Steam</a>
+        </div>
+      </form>
     </div>
-    <div class="popup-status" id="popup-status"></div>
-    <div class="popup-game-playing">
-      <span>Currently playing:</span>
-      <span id="popup-game-name">—</span>
+  </section>
+
+  <!-- ==========================
+     LOADING SCREEN
+  ========================== -->
+  <section id="loading-screen" class="full-screen" style="display:none;">
+    <div class="loading-box">
+      <div class="account-info">
+        <img id="account-avatar" src="" alt="Account Avatar" class="account-avatar">
+        <span id="account-name" class="account-name"></span>
+      </div>
+      <div class="loading-text">Loading…</div>
+      <div class="loading-bar">
+        <div class="loading-progress"></div>
+      </div>
     </div>
-  </div>
-  </div>
+  </section>
+
+  <!-- ==========================
+     MAIN APP (STORE / LIBRARY / COMMUNITY)
+  ========================== -->
+  <section id="main-app" class="full-screen">
+
+    <!-- Top navigation bar -->
+    <nav class="top-bar">
+      <div class="logo">GameSite</div>
+      <div class="search-bar">
+        <input type="text" placeholder="Search games...">
+        <button><i class="fas fa-search"></i></button>
+      </div>
+      <div class="nav-links">
+        <a href="#" class="nav-item active" data-section="store">Store</a>
+        <a href="#" class="nav-item" data-section="library">Library</a>
+        <a href="#" class="nav-item" data-section="community">Community</a>
+      </div>
+      <div class="user-bar">
+        <img id="top-avatar" src="" alt="User" class="user-avatar">
+        <span id="top-name" class="user-name">YourName</span>
+        <div class="user-dropdown">
+          <a href="#">Profile</a>
+          <a href="#">Friends</a>
+          <a href="#">Settings</a>
+          <a href="#" id="logout-btn">Logout</a>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Main content area -->
+    <div class="main-container">
+
+      <!-- Left sidebar: Library & Friends -->
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <h3>LIBRARY</h3>
+        </div>
+        <nav class="sidebar-nav">
+          <a href="#" class="active">All Games</a>
+          <a href="#">Played</a>
+          <a href="#">Wishlist</a>
+          <a href="#">Categories</a>
+        </nav>
+
+        <div class="sidebar-header" style="margin-top: 2rem;">
+          <h3>FRIENDS</h3>
+        </div>
+        <div id="friends-list" class="friends-list"></div>
+      </aside>
+
+      <!-- Right main area: Game grid or Chat -->
+      <main class="main-content">
+        <!-- Store / Game Grid -->
+        <section id="store-section" class="game-grid">
+          <h2>Featured Games</h2>
+          <div class="grid-cards" id="game-grid">
+            <!-- Games will be injected by JS -->
+          </div>
+        </section>
+
+        <!-- Chat Area (Community) -->
+        <section id="chat-section" class="chat-area" style="display:none;">
+          <div class="chat-header">
+            <h2>Discord-like Chat</h2>
+            <span class="chat-close">×</span>
+          </div>
+          <div class="chat-sidebar">
+            <div class="channel active">
+              <i class="fas fa-circle"></i>
+              <span>General</span>
+            </div>
+            <div class="channel">
+              <i class="fas fa-circle"></i>
+              <span>Announcements</span>
+            </div>
+            <div class="channel">
+              <i class="fas fa-circle"></i>
+              <span>Game Nights</span>
+            </div>
+          </div>
+          <div class="chat-main">
+            <div class="chat-messages" id="chat-messages">
+              <div class="message system">
+                <span>Welcome to GameSite Chat!</span>
+              </div>
+              <div class="message">
+                <span class="user">Alex</span>
+                <span class="text">Hey! This is a Discord‑style chat preview.</span>
+                <span class="time">10:00</span>
+              </div>
+              <div class="message">
+                <span class="user">Sam</span>
+                <span class="text">Cool, looks like Steam!</span>
+                <span class="time">10:02</span>
+              </div>
+            </div>
+            <div class="chat-input-area">
+              <input type="text" id="chat-input" placeholder="Type a message…" />
+              <button class="chat-send">Send</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+  </section>
 
   <script src="script.js"></script>
 </body>
